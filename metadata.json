@@ -1,0 +1,6 @@
+{
+  "name": "AuraForge",
+  "description": "AI-powered emotional gaming experience that transforms everyday stories and feelings into eight playable personalized mini-game worlds.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
