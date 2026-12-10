@@ -8,6 +8,10 @@ import {
   WorldId,
 } from '../types/game';
 import { soundEngine } from '../utils/soundEngine';
+import {
+  analyzeStoryClientFallback,
+  personalizeWorldClientFallback,
+} from '../utils/demoAiFallback';
 import { WorldArtArtwork } from './WorldArtCard';
 
 interface StoryStudioModalProps {
@@ -134,15 +138,26 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           moodOverride: overrideMoodLabel ?? moodOverride,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Could not reach the AI story engine right now.');
-        setLoading(false);
-        return;
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        setResult(data as StoryAnalysisResult);
+      } else {
+        // Graceful client-side Agentic fallback (e.g. on static GitHub Pages demo)
+        const fallbackResult = await analyzeStoryClientFallback(
+          trimmed,
+          preferences,
+          overrideMoodLabel ?? moodOverride,
+        );
+        setResult(fallbackResult);
       }
-      setResult(data as StoryAnalysisResult);
     } catch {
-      setErrorMsg('Network error reaching the AI story engine. You can retry or pick any world directly.');
+      const fallbackResult = await analyzeStoryClientFallback(
+        trimmed,
+        preferences,
+        overrideMoodLabel ?? moodOverride,
+      );
+      setResult(fallbackResult);
     } finally {
       setLoading(false);
     }
@@ -166,17 +181,23 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           moodLabel: moodOverride || moodLabels[0] || '',
         }),
       });
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const exp = (await res.json()) as PersonalizedExperience;
         onLaunchWorld(worldId, exp, story.trim(), moodLabels);
         return;
       }
     } catch {
-      // Fall back cleanly to curated world framing if network hiccups
+      // Fall back cleanly to client-side personalized framing if static host
     } finally {
       setPersonalizingWorld(null);
     }
-    onLaunchWorld(worldId, WORLDS[worldId].defaultExperience, story.trim(), moodLabels);
+    const fallbackExp = personalizeWorldClientFallback(
+      worldId,
+      story.trim(),
+      moodOverride || moodLabels[0] || '',
+    );
+    onLaunchWorld(worldId, fallbackExp, story.trim(), moodLabels);
   };
 
   return (

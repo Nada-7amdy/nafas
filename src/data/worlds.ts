@@ -1,7 +1,12 @@
 import { WorldConfig, WorldId } from '../types/game';
+import heroBackdropImg from '../assets/images/nafas_hero_backdrop.jpg';
+import actionCitadelImg from '../assets/images/world_action_citadel_1796883991005.jpg';
+import relaxingGardenImg from '../assets/images/world_relaxing_garden_1796883993801.jpg';
+import catCafeImg from '../assets/images/world_cat_cafe_1796883996422.jpg';
+import boxingArenaImg from '../assets/images/world_boxing_arena_1796883993837.jpg';
+import carRacingImg from '../assets/images/world_car_racing_1796883990244.jpg';
 
-export const HERO_BACKDROP_PATH =
-  '/src/assets/images/auraforge_hero_backdrop_1796883991117.jpg';
+export const HERO_BACKDROP_PATH = heroBackdropImg;
 
 export const WORLDS: Record<WorldId, WorldConfig> = {
   action: {
@@ -16,7 +21,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     accentHex: '#f59e0b',
     secondaryHex: '#fb7185',
     bgDarkHex: '#0f0c14',
-    keyArtPath: '/src/assets/images/world_action_citadel_1796883991005.jpg',
+    keyArtPath: actionCitadelImg,
     defaultExperience: {
       gameTitle: 'Your Story: The Forgotten Hero',
       heroName: 'Vael',
@@ -47,7 +52,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     accentHex: '#34d399',
     secondaryHex: '#fbbf24',
     bgDarkHex: '#131d19',
-    keyArtPath: '/src/assets/images/world_relaxing_garden_1796883993801.jpg',
+    keyArtPath: relaxingGardenImg,
     defaultExperience: {
       gameTitle: 'Golden Hour Terrace',
       heroName: 'Rowan',
@@ -78,7 +83,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     accentHex: '#fb923c',
     secondaryHex: '#f472b6',
     bgDarkHex: '#1c1512',
-    keyArtPath: '/src/assets/images/world_cat_cafe_1796883996422.jpg',
+    keyArtPath: catCafeImg,
     defaultExperience: {
       gameTitle: 'Tea & Sunbeams at Whisker Hearth',
       heroName: 'Milo',
@@ -199,7 +204,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     accentHex: '#ef4444',
     secondaryHex: '#f59e0b',
     bgDarkHex: '#150d0e',
-    keyArtPath: '/src/assets/images/world_boxing_arena_1796883993837.jpg',
+    keyArtPath: boxingArenaImg,
     featuredInTrailer: true,
     defaultExperience: {
       gameTitle: 'Lights Under the Iron Ring',
@@ -231,7 +236,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     accentHex: '#06b6d4',
     secondaryHex: '#f59e0b',
     bgDarkHex: '#070e1a',
-    keyArtPath: '/src/assets/images/world_car_racing_1796883990244.jpg',
+    keyArtPath: carRacingImg,
     featuredInTrailer: true,
     defaultExperience: {
       gameTitle: 'Midnight Apex: Coastal Express',
