@@ -14,7 +14,8 @@ export type GameShellView =
   | 'WORLD_SELECT'
   | 'PLAYING'
   | 'TRAILER'
-  | 'BLUEPRINT';
+  | 'BLUEPRINT'
+  | 'THERAPIST';
 
 export type PlayPhase = 'INTRO' | 'PLAYING' | 'PAUSED' | 'SUMMARY';
 

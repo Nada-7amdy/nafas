@@ -3,13 +3,14 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 const VALID_WORLDS = [
   'action',
@@ -261,14 +262,13 @@ Strict Ethical & Creative Guidelines:
 `;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction:
-            'You are the creative AI Narrative & Mood Director for AuraForge, an interactive emotional gaming platform. You listen with warmth, transparency, and imagination, transforming everyday experiences into safe, personalized fictional mini-game worlds.',
+            'You are the creative AI Narrative & Mood Director for Nafas (نَفَس), an interactive gamified therapy-support platform. You listen with warmth, transparency, and imagination, transforming everyday experiences into safe, personalized fictional mini-game worlds.',
           responseMimeType: 'application/json',
           responseSchema: ANALYSIS_SCHEMA,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
 
@@ -335,14 +335,13 @@ Generate a personalized narrative, hero persona, companion/rival, and 3 actionab
 `;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction:
-            'You are the AuraForge World Designer. Craft concise, evocative, personalized game framing and 3 playable missions tailored to the chosen mini-game world.',
+            'You are the Nafas (نَفَس) World Designer. Craft concise, evocative, personalized game framing and 3 playable missions tailored to the chosen mini-game world.',
           responseMimeType: 'application/json',
           responseSchema: PERSONALIZE_WORLD_SCHEMA,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
 
@@ -379,7 +378,7 @@ Generate a personalized narrative, hero persona, companion/rival, and 3 actionab
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`AuraForge server running on http://0.0.0.0:${PORT}`);
+    console.log(`Nafas (نَفَس) server running on http://0.0.0.0:${PORT} (model: ${GEMINI_MODEL})`);
   });
 }
 

@@ -4,7 +4,7 @@ class SoundEngine {
 
   constructor() {
     try {
-      const saved = localStorage.getItem('auraforge_muted');
+      const saved = localStorage.getItem('nafas_muted');
       if (saved === 'true') this.muted = true;
     } catch {
       // Ignore storage access errors
@@ -32,7 +32,7 @@ class SoundEngine {
   public setMuted(val: boolean) {
     this.muted = val;
     try {
-      localStorage.setItem('auraforge_muted', String(val));
+      localStorage.setItem('nafas_muted', String(val));
     } catch {
       // Ignore storage access errors
     }

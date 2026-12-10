@@ -17,15 +17,15 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
     shortTitle: '1. Creative Concept',
     title: 'Deliverable 1 — Creative Concept & Platform Identity',
     summary:
-      'AuraForge transforms everyday stories and expressed feelings into personalized interactive mini-game worlds—never stereotyping, never diagnosing, always keeping the player in charge.',
+      'Nafas transforms everyday stories and expressed feelings into personalized interactive mini-game worlds—never stereotyping, never diagnosing, always keeping the player in charge.',
     sections: [
       {
         heading: 'Project Identity & Core Premise',
-        body: 'AuraForge (“Your Story. Your Mood. Your World.”) is an AI-powered emotional gaming experience. Rather than offering a static catalog of unrelated games, players open a quiet studio canvas, share a few lines about their day by text or voice, and watch the AI refract their story into a bespoke hero persona, fictional narrative, and playable mini-game world.',
+        body: 'Nafas (“Your Story. Your Mood. Your World.”) is an AI-powered emotional gaming experience. Rather than offering a static catalog of unrelated games, players open a quiet studio canvas, share a few lines about their day by text or voice, and watch the AI refract their story into a bespoke hero persona, fictional narrative, and playable mini-game world.',
       },
       {
         heading: 'Unique Selling Proposition & Differentiators',
-        body: 'Existing casual game portals rely on genre search; mood trackers stop at journaling. AuraForge bridges expression and interactive play.',
+        body: 'Existing casual game portals rely on genre search; mood trackers stop at journaling. Nafas bridges expression and interactive play.',
         items: [
           'Story-to-World Personalization: Generates a custom title, hero role, fictional companion or rival, palette tint, and 3 concrete playable missions tied to the player’s words.',
           'Transparent, Approximate Mood Reading: Presents emotional signals strictly as gentle approximations—never medical or psychological diagnoses—with one-click mood correction or full Skip Mood Check.',
@@ -37,7 +37,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
         heading: 'Target Audience & Core User Journey',
         body: 'Designed for everyday adults, students, and casual-to-midcore players seeking a 3–10 minute imaginative reset between work, study, or life moments.',
         items: [
-          'Step 1 · Real-Life Experience → User opens AuraForge after a stressful, frustrating, lonely, bored, or joyful moment.',
+          'Step 1 · Real-Life Experience → User opens Nafas after a stressful, frustrating, lonely, bored, or joyful moment.',
           'Step 2 · Emotional Expression → Types or speaks naturally (or skips directly to World Select).',
           'Step 3 · AI Mood & Interest Synthesis → Structured Gemini NLP extracts approximate emotional tone and stated interests.',
           'Step 4 · Transparent Recommendation → Explains why a world fits and offers 2 contrasting alternatives plus all 8 worlds.',
@@ -60,7 +60,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
         items: [
           'VO: “What if your everyday experiences… could become something extraordinary?”',
           'ON-SCREEN TEXT (minimal, lower third): None—let the faces carry the emotion.',
-          'TRANSITION: Match-cut from a finger touching a glowing phone/tablet screen into the AuraForge dark glass canvas.',
+          'TRANSITION: Match-cut from a finger touching a glowing phone/tablet screen into the Nafas dark glass canvas.',
         ],
       },
       {
@@ -69,7 +69,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
         items: [
           'VO: “An intelligent experience that listens to your story, understands what you express, and creates a world tailored to you.”',
           'ON-SCREEN TEXT: Your Story · Approximate Mood · Tailored World',
-          'TRANSITION: Camera plunges directly into the floating glass AuraForge Prism.',
+          'TRANSITION: Camera plunges directly into the floating glass Nafas Prism.',
         ],
       },
       {
@@ -104,9 +104,9 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
       },
       {
         heading: 'Scene 6 — The Final Message (1:22 – 1:30 · 8s)',
-        body: 'CAMERA: Slow symmetric pull-out over dark water as the AuraForge glass prism locks into the clean typographic title screen. MUSIC/SFX: Warm brass and strings resolve into a single pure chime.',
+        body: 'CAMERA: Slow symmetric pull-out over dark water as the Nafas glass prism locks into the clean typographic title screen. MUSIC/SFX: Warm brass and strings resolve into a single pure chime.',
         items: [
-          'VO: “Turn your feelings into experiences. AuraForge.”',
+          'VO: “Turn your feelings into experiences. Nafas.”',
           'ON-SCREEN TAGLINE: Your Story. Your Mood. Your World.',
         ],
       },
@@ -125,7 +125,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
         items: [
           'Shot 01 (Wide-to-Tight Dolly): Student rubs eyes beside stacked textbooks; warm desk lamp key light (2700K), cool blue window fill. Cut on blink.',
           'Shot 02 (Medium Close-Up): Frustrated worker closes laptop lid firmly; shallow f/1.8 depth of field; dust motes catch amber sunset strip. Match-cut on hand movement.',
-          'Shot 03 (Macro UI Focus): AuraForge Story Studio opens—clean obsidian glass, subtle amber waveform echoing spoken words, transparent “Approximate Indicators” strip. VFX: Delicate gold ink threads.',
+          'Shot 03 (Macro UI Focus): Nafas Story Studio opens—clean obsidian glass, subtle amber waveform echoing spoken words, transparent “Approximate Indicators” strip. VFX: Delicate gold ink threads.',
           'Shot 04 (360° Orbital Transition): Typed sentence lifts into 3D space, enters the floating prism, and refracts into 8 distinct color corridors.',
         ],
       },
@@ -148,7 +148,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
         body: 'Grounds the spectacle back in everyday delight and player control.',
         items: [
           'Shot 13 (Split Frame Pull-Back): Diverse players relaxing and smiling—demonstrating distinct personalized worlds without clichés.',
-          'Shot 14 (Hero End Card): Floating glass prism over calm nocturnal water on right; crisp AuraForge wordmark + “Your Story. Your Mood. Your World.” over calm negative space on left.',
+          'Shot 14 (Hero End Card): Floating glass prism over calm nocturnal water on right; crisp Nafas wordmark + “Your Story. Your Mood. Your World.” over calm negative space on left.',
         ],
       },
     ],
@@ -177,8 +177,8 @@ Sun-drenched hillside botanical terrace at golden hour, pastel lavender beds and
       },
       {
         heading: 'Personalized Story & World Framing Prompt (LLM Runtime)',
-        body: 'Used live by AuraForge’s /api/analyze-story endpoint with strict JSON Schema output.',
-        codeBlock: `System Role: You are the empathetic, non-clinical Narrative & Mood Director for AuraForge.
+        body: 'Used live by Nafas’s /api/analyze-story endpoint with strict JSON Schema output.',
+        codeBlock: `System Role: You are the empathetic, non-clinical Narrative & Mood Director for Nafas.
 Input: { userStory, statedPreferences, optionalMoodOverride }
 Rules:
 1. Extract 1-3 approximate emotional indicators (never medical/clinical diagnoses).
@@ -208,7 +208,7 @@ Cute expressive calico cat with warm cream, amber, and charcoal fur lounging on 
     sections: [
       {
         heading: 'System Architecture & AI Processing Pipeline',
-        body: 'AuraForge uses a decoupled client-server architecture where the server shields Gemini API keys and enforces strict JSON schemas, while the browser runs an isolated 60fps Canvas/React game shell.',
+        body: 'Nafas uses a decoupled client-server architecture where the server shields Gemini API keys and enforces strict JSON schemas, while the browser runs an isolated 60fps Canvas/React game shell.',
         codeBlock: `[Client SPA — React 19 + Tailwind + 60fps Canvas Worlds]
    ├── Game Shell (Title / Story Studio / 8 Worlds / Trailer / Blueprint)
    ├── Web Speech API (Optional spoken story capture) + Privacy Local Storage
@@ -299,9 +299,9 @@ Local/DB Entities (Optional Cloud Sync in Phase 2):
     sections: [
       {
         heading: 'Tool Pipeline for Final 90-Second Video Assembly',
-        body: 'Combine live gameplay capture from this working AuraForge build with bespoke cinematic live-action and transition shots.',
+        body: 'Combine live gameplay capture from this working Nafas build with bespoke cinematic live-action and transition shots.',
         items: [
-          'Live Gameplay Capture (Scenes 2 & 4): Record 60fps 1440p captures directly inside AuraForge (Action Citadel, Iron Ring Boxing slow-motion counter, Neon Horizon Nitro Drift, Garden, Cat Café, Boutique, Space, Deep Sea) using OBS Studio.',
+          'Live Gameplay Capture (Scenes 2 & 4): Record 60fps 1440p captures directly inside Nafas (Action Citadel, Iron Ring Boxing slow-motion counter, Neon Horizon Nitro Drift, Garden, Cat Café, Boutique, Space, Deep Sea) using OBS Studio.',
           'Human Vignettes & Prism Transitions (Scenes 1, 3, 5, 6): Generate cohesive anamorphic shots with Veo / Gemini Omni Flash using locked seed lighting descriptors (“35mm anamorphic, twilight obsidian & warm amber tungsten rim”).',
           'Voice-Over & Adaptive Score: Generate warm studio VO via Gemini Flash TTS / ElevenLabs; layer bespoke genre stems (piano, boxing bell/thud, synthwave engine, harp, sonar) in DaVinci Resolve Fairlight or Ableton.',
           'Color & Typography Consistency: Apply a unified Rec.709 film LUT across live-action and UI inserts; lock Bricolage Grotesque display titles + clean unboxed metadata labels.',

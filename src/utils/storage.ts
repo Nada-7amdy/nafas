@@ -1,8 +1,8 @@
 import { SavedStoryEntry, WorldId, WorldProgress } from '../types/game';
 
-const STORIES_KEY = 'auraforge_saved_stories_v1';
-const PROGRESS_KEY = 'auraforge_world_progress_v1';
-const PREFS_KEY = 'auraforge_user_prefs_v1';
+const STORIES_KEY = 'nafas_saved_stories_v1';
+const PROGRESS_KEY = 'nafas_world_progress_v1';
+const PREFS_KEY = 'nafas_user_prefs_v1';
 
 export function loadSavedStories(): SavedStoryEntry[] {
   try {

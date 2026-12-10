@@ -1,6 +1,6 @@
 {
-  "name": "AuraForge",
-  "description": "AI-powered emotional gaming experience that transforms everyday stories and feelings into eight playable personalized mini-game worlds.",
+  "name": "Nafas (نَفَس)",
+  "description": "AI-powered gamified therapy-support platform that transforms everyday stories and feelings into eight playable personalized mini-game worlds, paired with a therapist follow-up dashboard.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

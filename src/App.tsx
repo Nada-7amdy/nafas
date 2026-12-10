@@ -8,12 +8,14 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Stethoscope,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { CinematicTrailer } from './components/CinematicTrailer';
 import { ProductionBlueprintModal } from './components/ProductionBlueprintModal';
 import { StoryStudioModal } from './components/StoryStudioModal';
+import { TherapistDashboardModal } from './components/TherapistDashboardModal';
 import { WorldArtArtwork } from './components/WorldArtCard';
 import { WorldSelectOverlay } from './components/WorldSelectOverlay';
 import { HERO_BACKDROP_PATH, WORLD_LIST, WORLDS } from './data/worlds';
@@ -219,15 +221,26 @@ export default function App() {
           {/* Generated Atmospheric Key-Art Backdrop */}
           <img
             src={HERO_BACKDROP_PATH}
-            alt="AuraForge Luminous Prism Sanctuary"
+            alt="Nafas Luminous Prism Sanctuary"
             referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#070a12]/92 via-[#070a12]/58 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#070a12]/90 via-transparent to-[#070a12]/35" />
 
-          {/* Top-right quiet audio utility */}
-          <div className="relative z-10 flex items-center justify-end px-8 pt-6">
+          {/* Top-right Therapist Dashboard + Audio utility */}
+          <div className="relative z-10 flex items-center justify-end gap-2.5 px-8 pt-6">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setView('THERAPIST');
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 transition-colors"
+            >
+              <Stethoscope className="w-3.5 h-3.5" />
+              Therapist Dashboard
+            </button>
             <button
               type="button"
               onClick={() => setMuted(soundEngine.toggleMute())}
@@ -246,7 +259,7 @@ export default function App() {
                 viewBox="0 0 460 72"
                 className="w-full max-w-[390px] h-auto"
                 role="img"
-                aria-label="AuraForge"
+                aria-label="Nafas (نَفَس)"
               >
                 <defs>
                   <linearGradient id="prismStroke" x1="0" y1="0" x2="1" y2="1">
@@ -276,17 +289,27 @@ export default function App() {
                   fontFamily="Bricolage Grotesque, system-ui, sans-serif"
                   fontWeight="800"
                   fontSize="50"
-                  letterSpacing="-0.03em"
+                  letterSpacing="-0.02em"
                 >
-                  AURAFORGE
+                  NAFAS
+                </text>
+                <text
+                  x="270"
+                  y="48"
+                  fill="#fde68a"
+                  fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+                  fontWeight="600"
+                  fontSize="28"
+                >
+                  نَفَس
                 </text>
               </svg>
 
               <p className="text-xl md:text-2xl font-display font-medium text-amber-200/95 tracking-tight">
-                Your Story. Your Mood. Your World.
+                Therapy That Feels Like Play.
               </p>
               <p className="text-sm md:text-base text-slate-300 max-w-lg leading-relaxed">
-                Share a moment from your day. AI interprets your story with warmth and transforms it into a playable world—from obsidian action arenas, championship boxing, and neon street racing to sunlit gardens and cozy cat cafés.
+                Share a moment from your day. Nafas uses AI to interpret your story with warmth and transform it into a personalized playable world—while keeping your therapist connected with between-session insights.
               </p>
             </div>
 
@@ -778,6 +801,13 @@ export default function App() {
 
       {view === 'BLUEPRINT' && (
         <ProductionBlueprintModal onClose={() => setView('TITLE')} />
+      )}
+
+      {view === 'THERAPIST' && (
+        <TherapistDashboardModal
+          savedStories={savedStories}
+          onClose={() => setView('TITLE')}
+        />
       )}
     </div>
   );

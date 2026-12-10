@@ -50,7 +50,7 @@ const SCENES: TrailerScene[] = [
     durationSec: 10,
     narration: '“Your words become the terrain, the mission, and the hero you step into.”',
     onScreenText: 'Real life refracted into interactive play.',
-    cameraNote: 'Match-cut orbital sweep through the floating AuraForge glass prism splitting one story into eight luminous corridors.',
+    cameraNote: 'Match-cut orbital sweep through the floating Nafas glass prism splitting one story into eight luminous corridors.',
     soundCue: 'Sub-bass riser culminating in a crisp harmonic prism chime.',
   },
   {
@@ -78,9 +78,9 @@ const SCENES: TrailerScene[] = [
     actLabel: 'Scene 6 · 1:22 – 1:30',
     title: 'Your Story. Your Mood. Your World.',
     durationSec: 10,
-    narration: '“Turn your feelings into experiences. Welcome to AuraForge.”',
+    narration: '“Turn your feelings into experiences. Welcome to Nafas.”',
     onScreenText: 'Your Story. Your Mood. Your World.',
-    cameraNote: 'Pull back to the calm twilight studio vista as the AuraForge prism settles into the final title lockup.',
+    cameraNote: 'Pull back to the calm twilight studio vista as the Nafas prism settles into the final title lockup.',
     soundCue: 'Resonant final chord fading to tranquil silence.',
   },
 ];
@@ -150,7 +150,7 @@ export const CinematicTrailer: React.FC<CinematicTrailerProps> = ({
       {/* Top Cinema Control Bar */}
       <div className="relative z-20 flex items-center justify-between px-6 py-4 bg-gradient-to-b from-black/85 to-transparent">
         <div className="flex items-center gap-3 text-xs text-slate-300">
-          <span className="font-display font-bold text-sm text-white tracking-tight">AuraForge Promo Reel</span>
+          <span className="font-display font-bold text-sm text-white tracking-tight">Nafas Promo Reel</span>
           <span aria-hidden="true">·</span>
           <span className="text-amber-300 font-mono tabular-nums">{scene.actLabel}</span>
         </div>
@@ -187,7 +187,7 @@ export const CinematicTrailer: React.FC<CinematicTrailerProps> = ({
           ) : (
             <img
               src={HERO_BACKDROP_PATH}
-              alt="AuraForge Cinematic Studio Backdrop"
+              alt="Nafas Cinematic Studio Backdrop"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover opacity-35 scale-105"
             />
