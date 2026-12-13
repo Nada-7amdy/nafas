@@ -13,9 +13,11 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-const FALLBACK_MODEL = 'gemini-2.0-flash';
+// Avoid deprecated gemini-2.0-flash (retired June 2026); allow overriding with gemini-3.6-flash or current key model
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
 // Replaces deprecated text-embedding-004 (shut down Jan 2026)
 const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+const CLINICAL_API_TOKEN = process.env.CLINICAL_API_TOKEN || '';
 const STATE_FILE = path.resolve(__dirname, '.clinical_state.json');
 
 const VALID_WORLDS = [
@@ -356,6 +358,36 @@ function sanitizeWorldId(id: string): WorldId {
     : 'garden';
 }
 
+function sanitizeWorldEffectiveness(
+  raw: unknown,
+): Partial<Record<WorldId, { avgDelta: number; count: number }>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const src = raw as Record<string, unknown>;
+  const clean: Partial<Record<WorldId, { avgDelta: number; count: number }>> = {};
+  for (const w of VALID_WORLDS) {
+    const entry = src[w];
+    if (entry && typeof entry === 'object') {
+      const e = entry as Record<string, unknown>;
+      const avg = typeof e.avgDelta === 'number' && Number.isFinite(e.avgDelta)
+        ? Math.max(-10, Math.min(10, Number(e.avgDelta.toFixed(2))))
+        : null;
+      const cnt = typeof e.count === 'number' && Number.isFinite(e.count)
+        ? Math.max(0, Math.min(100, Math.floor(e.count)))
+        : 0;
+      if (avg !== null && cnt > 0) {
+        clean[w] = { avgDelta: avg, count: cnt };
+      }
+    }
+  }
+  return clean;
+}
+
+function checkClinicianAuth(req: express.Request): boolean {
+  if (!CLINICAL_API_TOKEN) return true; // Open LAN demo mode when token not configured
+  const header = req.headers.authorization || '';
+  return header === `Bearer ${CLINICAL_API_TOKEN}`;
+}
+
 function validatePersonalizedExperience(raw: unknown) {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const missions = Array.isArray(obj.missions)
@@ -448,11 +480,17 @@ async function createServer() {
     });
   });
 
-  app.get('/api/clinical-state', (_req, res) => {
-    res.json(clinicalState);
+  app.get('/api/clinical-state', (req, res) => {
+    if (!checkClinicianAuth(req)) {
+      return res.status(401).json({ error: 'Clinician Bearer token required.' });
+    }
+    res.json({ ...clinicalState, authProtected: Boolean(CLINICAL_API_TOKEN) });
   });
 
   app.post('/api/clinical-state/sync', (req, res) => {
+    if (!checkClinicianAuth(req)) {
+      return res.status(401).json({ error: 'Clinician Bearer token required.' });
+    }
     if (Array.isArray(req.body?.stories)) {
       // Persist ONLY opt-in shared stories on the clinician server!
       clinicalState.stories = req.body.stories
@@ -460,11 +498,34 @@ async function createServer() {
         .slice(0, 20);
     }
     if (Array.isArray(req.body?.safetyAlerts)) {
-      clinicalState.safetyAlerts = req.body.safetyAlerts.slice(0, 15);
+      // Monotonic alert integrity: sync can add new alerts or mark existing ones resolved,
+      // NEVER wipe or delete recorded crisis alerts!
+      const incoming: ServerSafetyAlert[] = req.body.safetyAlerts.slice(0, 15);
+      const byId = new Map<string, ServerSafetyAlert>();
+      for (const existing of clinicalState.safetyAlerts) {
+        byId.set(existing.id, existing);
+      }
+      for (const inc of incoming) {
+        if (!inc || typeof inc.id !== 'string') continue;
+        const prev = byId.get(inc.id);
+        if (prev) {
+          byId.set(inc.id, { ...prev, resolved: prev.resolved || Boolean(inc.resolved) });
+        } else {
+          byId.set(inc.id, {
+            id: inc.id.slice(0, 50),
+            createdAt: typeof inc.createdAt === 'string' ? inc.createdAt.slice(0, 40) : new Date().toISOString(),
+            patientName: delimitUntrustedText(String(inc.patientName || 'Patient'), 60),
+            triggerExcerpt: delimitUntrustedText(String(inc.triggerExcerpt || ''), 140),
+            resolved: Boolean(inc.resolved),
+          });
+        }
+      }
+      clinicalState.safetyAlerts = Array.from(byId.values()).slice(0, 20);
     }
     if (Array.isArray(req.body?.assignedQuests) && req.body.assignedQuests.length > 0) {
       clinicalState.assignedQuests = req.body.assignedQuests
         .filter((q: unknown): q is string => typeof q === 'string')
+        .map((q: string) => delimitUntrustedText(q, 100))
         .slice(0, 8);
     }
     persistServerState();
@@ -497,10 +558,7 @@ async function createServer() {
           delta: typeof h?.delta === 'number' && Number.isFinite(h.delta) ? Number(h.delta.toFixed(1)) : null,
         }))
       : [];
-    const clientEffectiveness =
-      req.body?.worldEffectiveness && typeof req.body.worldEffectiveness === 'object'
-        ? req.body.worldEffectiveness
-        : {};
+    const clientEffectiveness = sanitizeWorldEffectiveness(req.body?.worldEffectiveness);
 
     if (!story || story.length < 3) {
       return res.status(400).json({
@@ -583,21 +641,24 @@ ${safeDelimitedStory}
         );
       }
 
-      // Execute requested read tools (get_mood_history, get_world_effectiveness)
+      // Execute ONLY the read tools that Gemini autonomously chose to invoke!
       const toolOutputs: Record<string, unknown> = {};
       const tToolsExec = performance.now();
       for (const fc of fCalls) {
         invokedToolNames.push(`${fc.name}()`);
         if (fc.name === 'get_mood_history') {
+          const lim = Math.min(
+            5,
+            Math.max(1, Number((fc.args as Record<string, unknown>)?.limit) || 3),
+          );
           toolOutputs.moodHistory =
-            clientHistory.length > 0 ? clientHistory : clinicalState.stories.slice(0, 3);
+            clientHistory.length > 0
+              ? clientHistory.slice(0, lim)
+              : clinicalState.stories.slice(0, lim);
         } else if (fc.name === 'get_world_effectiveness') {
           toolOutputs.worldEffectiveness = clientEffectiveness;
         }
       }
-      // Always provide context even if model skipped read tool call
-      if (!toolOutputs.moodHistory) toolOutputs.moodHistory = clientHistory;
-      if (!toolOutputs.worldEffectiveness) toolOutputs.worldEffectiveness = clientEffectiveness;
       const toolsExecMs = Number((performance.now() - tToolsExec).toFixed(2));
 
       // CALL 2: World & Narrative Planner Agent (Structured JSON Schema + Layer-2 riskLevel OR-gate)
@@ -702,9 +763,12 @@ Instructions:
             toolCalled:
               invokedToolNames.length > 0
                 ? invokedToolNames.join(' + ')
-                : 'get_mood_history() [context]',
+                : 'no_read_tools_requested()',
             status: 'completed',
-            decisionSummary: `Gemini tool-calling turn completed (${invokedToolNames.length} function call(s) invoked; ${clientHistory.length} history item(s) inspected).`,
+            decisionSummary:
+              invokedToolNames.length > 0
+                ? `Gemini autonomously invoked ${invokedToolNames.length} tool(s): ${invokedToolNames.join(', ')}.`
+                : 'Gemini proceeded directly to planning without requesting historical read tools.',
             latencyMs: Number((call1Ms + toolsExecMs).toFixed(1)),
           },
           {

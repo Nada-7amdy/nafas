@@ -420,7 +420,7 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 text-sky-300" />
-                Agentic Architecture & Safety Eval (56/56)
+                Agentic Architecture & 100-Case Safety Eval
               </button>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <button

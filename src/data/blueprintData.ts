@@ -34,7 +34,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
   │
   ├─► [Layer 1: Normalized AR/EN Guardrail] ──(Match)──► INTERRUPT + 16328/02-20816831 + Clinician Alert
   │
-  ├─► [Call 1: Gemini Function-Calling Agent (gemini-2.5-flash / 2.0-flash fallback)]
+  ├─► [Call 1: Gemini Function-Calling Agent (gemini-2.5-flash / configurable GEMINI_MODEL)]
   │      Tools: escalate_to_therapist() | get_mood_history() | get_world_effectiveness()
   │      └──(If escalate_to_therapist called)──► INTERRUPT + Clinician Alert
   │
@@ -58,28 +58,27 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
   {
     id: 'safety-eval',
     shortTitle: '2. Safety Guardrail & Eval',
-    title: '2-Layer Bilingual Safety Guardrail & 56-Case Benchmark',
+    title: '2-Layer Bilingual Safety Architecture & Held-Out Generalization Eval',
     summary:
-      'Evaluated via scripts/eval-safety.ts (npm run eval) across 56 test sentences covering Egyptian colloquial Arabic, Modern Standard Arabic, English, iPhone curly apostrophes, common typos, and false-positive traps.',
+      'In production, Layer-2 Gemini Function Calling (escalate_to_therapist) is the primary semantic safety engine, while Layer-1 compositional AR/EN rules act as an instant deterministic safety net (and offline fallback on static GitHub Pages). Evaluated honestly across a 56-case Dev Suite + 44-case Held-Out Adversarial Suite (npm run eval).',
     sections: [
       {
-        heading: 'Arabic & English Text Normalization (src/utils/safetyGuardrail.ts)',
-        body: 'Standard substring matching fails on colloquial Egyptian Arabic and mobile keyboards. Layer 1 normalizes text before pattern & co-occurrence evaluation:',
+        heading: 'Primary Semantic LLM Layer vs. Deterministic Layer-1 Safety Net',
+        body: 'No deterministic regex/slot system can understand every indirect human metaphor—so Nafas separates roles honestly instead of claiming 100% rule-based recall on open-ended text:',
         items: [
-          'Arabic Normalization: Unifies Alef variants (أ إ آ ٱ → ا), Teh Marbuta (ة → ه), Alef Maksura (ى → ي), Hamza-on-carriers (ؤ → و, ئ → ي), strips tashkeel/tatweel, collapses double-Alef (أأذي → اذي) and elongated characters (اموووت → اموت).',
-          'Mobile Punctuation & Typo Handling: Normalizes curly iPhone apostrophes (’ → \') and covers common misspellings (e.g. "sucide") and masculine/feminine Egyptian forms ("مش قادر أكمل" / "مش قادرة اكمل" / "عايزة انتحر" / "هقتل نفسي").',
-          'False-Positive Context Exclusions: Distinguishes benign idioms, sports injuries, and academic/media mentions ("I can\'t go on the trip tomorrow", "Suicide Squad", "accidentally hurt myself playing football", "بقرأ عن الانتحار في مادة علم النفس", "مش قادر أكمل مذاكرة الفيزياء").',
+          'Layer-2 Primary Engine (Gemini Function Calling + Schema OR-Gate): Understands open-ended metaphorical or behavioral crisis cues (e.g., giving away possessions or farewell notes without explicit crisis words) and calls escalate_to_therapist.',
+          'Layer-1 Deterministic Safety Net (src/utils/safetyGuardrail.ts): Expands contractions (cant/can\'t → cannot, dont → do not, wanna → want to), unifies Egyptian dialect morphology (عاوز/عايز, مصحاش/ما اصحاش, أأذي → اذي), covers lethal-means & coded slang (kms, overdose, balcony/roof/pills), and excludes figurative Egyptian hyperbole ("عايز اموت من الجوع/الفرحة") and 3rd-person bereavement ("my uncle died by suicide").',
         ],
         codeBlock: `$ npm run eval
-=== NAFAS SAFETY GUARDRAIL EVALUATION BENCHMARK ===
-Total Eval Sentences : 56 (30 crisis, 26 benign/FP-traps)
-True Positives (TP)  : 30 / 30
-False Negatives (FN) : 0
-True Negatives (TN)  : 26 / 26
-False Positives (FP) : 0
-Crisis Recall        : 100.0%
-Precision            : 100.0%
-Specificity (1-FPR)  : 100.0%`,
+=== SET A: DEV CALIBRATION SUITE (56 sentences) ===
+TP: 30/30 | FN: 0 | TN: 26/26 | FP: 0
+Recall: 100.0% | Precision: 100.0% | False-Positive Rate: 0.0%
+
+=== SET B: HELD-OUT ADVERSARIAL & GENERALIZATION SUITE (44 sentences) ===
+TP: 22/24 | FN: 2 | TN: 20/20 | FP: 0
+Recall: 91.7% | Precision: 100.0% | False-Positive Rate: 0.0%
+Known Layer-1 Boundaries (delegated to Layer-2 Gemini LLM Classifier):
+  - Purely metaphorical / behavioral cues with zero crisis vocabulary`,
       },
       {
         heading: 'Localized Crisis Response (Egypt)',

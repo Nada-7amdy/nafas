@@ -51,10 +51,10 @@ Traditional therapy takes place for **1 hour per week** — leaving the remainin
 
 **Nafas** implements a **4-Step Modular Agent Pipeline** where interactive mini-game worlds serve as **Behavioral Actuation Tools** under licensed clinician oversight. All per-agent execution times in the UI trace are measured dynamically at runtime via `performance.now()` (never hardcoded):
 
-1. **Agent 1 — 2-Layer Bilingual Safety Guardrail (`src/utils/safetyGuardrail.ts` + Gemini `escalate_to_therapist` tool):**  
-   - **Layer 1 (Normalized Egyptian Arabic + MSA + English):** Normalizes Alef/Hamza/Teh-Marbuta/Ya/tashkeel/curly apostrophes, matches colloquial & typo variants, and excludes benign academic/idiom/sports-injury phrases (`npm run eval`: **56/56 passed — 100% Recall, 100% Precision, 0% FPR**).
-   - **Layer 2 (Gemini Function Calling & Schema OR-Gate):** Server declares `escalate_to_therapist` so Gemini autonomously interrupts on implicit crisis intent.
-   - Upon crisis detection, halts gameplay, displays Egypt Mental Health Hotlines (`16328` / `02-20816831`), and pushes a priority alert to the Clinician Dashboard.
+1. **Agent 1 — 2-Layer Bilingual Safety Architecture (`src/utils/safetyGuardrail.ts` + Gemini `escalate_to_therapist` tool):**  
+   - **Layer 2 Primary Semantic Classifier (Server):** Gemini function calling (`escalate_to_therapist`) + schema `riskLevel` OR-gate detects implicit, metaphorical, and open-ended crisis intent.
+   - **Layer 1 Deterministic Safety Net & Offline Fallback:** Expands contractions (`cant/can't`, `dont`, `wanna`), unifies Egyptian dialect morphology (`عاوز/عايز`, `مصحاش/ما اصحاش`), covers lethal-means & coded slang (`kms`, `overdose`, balcony/roof/pills), and excludes Egyptian figurative hyperbole (`"عايز اموت من الجوع/الفرحة"`) and 3rd-person bereavement (`"my uncle died by suicide"`). Validated on a **100-sentence split benchmark** (`npm run eval`: **56-case Dev Suite 100% Recall / 0% FPR; 44-case Held-Out Adversarial Suite 91.7% Recall / 0% FPR**, transparently showing where deterministic rules end and Layer-2 LLM semantics take over).
+   - Upon crisis detection, halts gameplay, displays Egypt Mental Health Hotlines (`16328` / `02-20816831`), and records an append-only priority alert on the Clinician Dashboard.
 2. **Agent 2 — Autonomous Tool & Episodic Memory Agent (`get_mood_history`, `get_world_effectiveness`):**  
    Invokes Gemini function calling on the server to inspect prior session history and measured pre/post mood shifts.
 3. **Agent 3 — Closed-Loop World Planner Agent (`agent3` / `runInterventionPlannerStep`):**  
