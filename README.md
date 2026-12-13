@@ -49,16 +49,19 @@ Traditional therapy takes place for **1 hour per week** — leaving the remainin
 
 ## Multi-Agent Autonomous Architecture (Track 2)
 
-Rather than acting as a single-prompt chatbot, **Nafas** orchestrates a **4-Agent Closed-Loop Pipeline** where interactive mini-game worlds serve as **Behavioral Actuation Tools** under licensed clinician oversight:
+**Nafas** implements a **4-Step Modular Agent Pipeline** where interactive mini-game worlds serve as **Behavioral Actuation Tools** under licensed clinician oversight. All per-agent execution times in the UI trace are measured dynamically at runtime via `performance.now()` (never hardcoded):
 
-1. **Agent 1 — Autonomous Safety & Triage Guardrail Agent (`scan_crisis_guardrails`):**  
-   Screens every patient reflection *before* any game generation. Upon detecting acute distress or self-harm phrasing, it triggers an **`AUTONOMOUS INTERRUPT`**—aborting downstream game generation, surfacing 24/7 crisis lifelines (`16328` Egypt / `988`), and dispatching a real-time **Red Priority Alert** to the Therapist Dashboard.
-2. **Agent 2 — Affective Perception & Episodic Memory Agent (`query_episodic_mood_memory`):**  
-   Extracts non-diagnostic emotional signals and cross-references prior check-ins and historical pre/post-session mood deltas (`storage.ts`).
-3. **Agent 3 — Intervention & World Planner Agent (`forge_world` + Closed-Loop RL Policy):**  
-   Selects an evidence-informed behavioral strategy (*Low-Arousal Grounding*, *Behavioral Activation & Flow*, or *Somatic Tension Release*), weights worlds by **past closed-loop mood improvement deltas**, and personalizes one of **8 playable worlds** with a custom hero persona, narrative, and 3 missions.
-4. **Agent 4 — Clinician Copilot & Vector RAG Agent (`/api/clinical-copilot` & `src/utils/vectorRag.ts`):**  
-   Synthesizes consent-approved reflections into live **SOAP Notes** and **Weekly Summaries**, and computes mathematical **Cosine Similarity** ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) via **Google Gemini `text-embedding-004`** dense embeddings (with a local semantic vector RAG engine for instant static browser execution) against anonymized clinical reference cases.
+1. **Agent 1 — Hybrid Safety & Triage Classifier (`server.ts: agent1_SafetyClassifier` / `demoAiFallback.ts: runSafetyTriageStep`):**  
+   - **Full-Stack Server Mode:** Fast-path lexical screening + a dedicated **Google Gemini Safety Classifier call** (`SAFETY_CLASSIFIER_SCHEMA`) to detect both explicit and implicit crisis intent.
+   - **Static Browser Fallback (GitHub Pages):** Deterministic lexical + hopelessness/finality co-occurrence rule screening.
+   - Upon crisis detection, triggers an **`INTERRUPT`**—halting downstream game generation, surfacing 24/7 crisis lifelines (`16328` Egypt / `988`), and recording a **High-Priority Alert** for the Therapist Dashboard.
+2. **Agent 2 — Affective Perception & Episodic History Agent (`agent2_AffectiveMemory`):**  
+   Dedicated Gemini structured-output call (`AFFECTIVE_PERCEPTION_SCHEMA`) extracting non-diagnostic emotional signals and cross-referencing prior session history.
+3. **Agent 3 — Outcome-Weighted World Planner Agent (`agent3_WorldPlanner`):**  
+   Dedicated Gemini call (`WORLD_PLANNER_SCHEMA`) receiving Agent 2's affective output + **historical pre/post mood-delta heuristic weights**, selecting an intervention strategy (*Low-Arousal Grounding*, *Behavioral Activation & Flow*, or *Somatic Tension Release*) and personalizing 1 of **8 playable worlds**.
+4. **Agent 4 — Clinician Copilot & Cosine Similarity Retrieval (`/api/clinical-copilot` & `src/utils/vectorRag.ts`):**  
+   - **Full-Stack Server Mode:** Uses **Google Gemini `text-embedding-004`** dense embeddings + exact Cosine Similarity ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) over a 6-case synthetic benchmark corpus, paired with live Gemini SOAP Note synthesis (incorporating active/resolved safety alerts) and **cross-device state sync** (`/api/clinical-state`).
+   - **Static GitHub Pages Mode:** Transparently switches to a deterministic clinical template + 10-D lexical concept-vector Cosine Similarity and browser `localStorage` so judges can test the UI without an API key.
 
 ```text
 Patient Check-in (Text/Voice + Baseline Mood 1–10)

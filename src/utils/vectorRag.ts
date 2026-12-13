@@ -1,7 +1,7 @@
 import { WORLDS } from '../data/worlds';
-import { SavedStoryEntry } from '../types/game';
+import { SafetyAlertEntry, SavedStoryEntry } from '../types/game';
 
-export interface AnonymizedClinicalCase {
+export interface SyntheticClinicalCase {
   id: string;
   pattern: string;
   narrativeCorpus: string;
@@ -20,7 +20,7 @@ export interface VectorCaseMatch {
 }
 
 export interface LiveClinicalAnalysis {
-  engineMode: 'gemini-api-rag' | 'local-vector-rag';
+  engineMode: 'gemini-api-rag' | 'offline-template-cosine';
   chiefConcerns: string;
   progress: string;
   risks: string;
@@ -34,9 +34,9 @@ export interface LiveClinicalAnalysis {
   similarCases: VectorCaseMatch[];
 }
 
-export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
+export const SYNTHETIC_CASE_CORPUS: SyntheticClinicalCase[] = [
   {
-    id: 'Case #104 (Anonymized)',
+    id: 'Synthetic Case #104',
     pattern: 'Workplace performance anxiety & post-presentation rumination',
     narrativeCorpus:
       'anxious presentation work judging colleague manager replay thoughts rumination scrutiny meeting fear evaluation nervous',
@@ -44,7 +44,7 @@ export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
     recommendedQuest: 'Brain-Dump Writing (5 min)',
   },
   {
-    id: 'Case #089 (Anonymized)',
+    id: 'Synthetic Case #089',
     pattern: 'Workplace recognition frustration & boundary tension',
     narrativeCorpus:
       'unfair manager boss credit work furious angry frustrated invisible ignored anger boundary active release boxing action',
@@ -52,7 +52,7 @@ export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
     recommendedQuest: 'CBT Thought Record',
   },
   {
-    id: 'Case #077 (Anonymized)',
+    id: 'Synthetic Case #077',
     pattern: 'Academic/exam overload, burnout & sleep disruption',
     narrativeCorpus:
       'studying study exam deadline overwhelmed overloaded tired exhausted burnout sleep quiet breathe garden calm stress',
@@ -60,7 +60,7 @@ export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
     recommendedQuest: 'Sunlit Garden Grounding',
   },
   {
-    id: 'Case #112 (Anonymized)',
+    id: 'Synthetic Case #112',
     pattern: 'Routine fatigue, scattered focus & task-initiation friction',
     narrativeCorpus:
       'stuck routine bored restless bouncing tasks unfinished focus scattered procrastination speed adventure space sea dive',
@@ -68,7 +68,7 @@ export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
     recommendedQuest: 'Sunlit Garden Grounding',
   },
   {
-    id: 'Case #063 (Anonymized)',
+    id: 'Synthetic Case #063',
     pattern: 'Social isolation, rainy-day low mood & comfort seeking',
     narrativeCorpus:
       'lonely alone sad rainy low isolated missing company comfort warm cozy cat tea coffee gentle',
@@ -76,8 +76,8 @@ export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
     recommendedQuest: 'Gratitude Trio',
   },
   {
-    id: 'Case #141 (Anonymized)',
-    pattern: 'Creative block & emotional numbness needing expressive play',
+    id: 'Synthetic Case #141',
+    pattern: 'Creative block & emotional flatness needing expressive play',
     narrativeCorpus:
       'creative block numb uninspired expression colors design style fashion art fresh palette',
     whatHelped: 'Expressive non-evaluative styling play (Atelier Prism) + self-compassion prompts',
@@ -85,8 +85,8 @@ export const ANONYMIZED_CASE_CORPUS: AnonymizedClinicalCase[] = [
   },
 ];
 
-// Semantic concept clusters (bilingual EN + AR) -> 12-dimensional dense concept embedding
-// combined with token TF-IDF cosine similarity for interpretable, mathematical Vector RAG.
+// 10-dimensional lexical concept-frequency vector (bilingual EN + AR) used ONLY as an
+// honest offline fallback on static GitHub Pages when Gemini text-embedding-004 is unreachable.
 const CONCEPT_DIMENSIONS: { name: string; terms: string[] }[] = [
   {
     name: 'workplace & evaluation',
@@ -138,7 +138,10 @@ function tokenize(text: string): string[] {
     .filter((w) => w.length > 2);
 }
 
-export function embedTextSemanticVector(text: string): { vector: number[]; activeConcepts: string[] } {
+export function buildLexicalConceptVector(text: string): {
+  vector: number[];
+  activeConcepts: string[];
+} {
   const lower = text.toLowerCase();
   const tokens = tokenize(text);
   const activeConcepts: string[] = [];
@@ -157,10 +160,12 @@ export function embedTextSemanticVector(text: string): { vector: number[]; activ
     return hits;
   });
 
-  // L2 normalize vector
   const norm = Math.sqrt(vector.reduce((acc, v) => acc + v * v, 0));
   if (norm === 0) {
-    return { vector: vector.map(() => 1 / Math.sqrt(vector.length)), activeConcepts: ['general reflection'] };
+    return {
+      vector: vector.map(() => 1 / Math.sqrt(vector.length)),
+      activeConcepts: ['general reflection'],
+    };
   }
   return { vector: vector.map((v) => v / norm), activeConcepts };
 }
@@ -179,25 +184,24 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-export function retrieveSimilarCasesVectorRag(queryText: string, topK = 3): VectorCaseMatch[] {
-  const queryEmb = embedTextSemanticVector(queryText);
+export function retrieveSimilarCasesOfflineCosine(queryText: string, topK = 3): VectorCaseMatch[] {
+  const queryVec = buildLexicalConceptVector(queryText);
 
-  const scored = ANONYMIZED_CASE_CORPUS.map((c) => {
-    const caseEmb = embedTextSemanticVector(`${c.pattern} ${c.narrativeCorpus} ${c.whatHelped}`);
-    const cos = cosineSimilarity(queryEmb.vector, caseEmb.vector);
-    const shared = queryEmb.activeConcepts.filter((concept) =>
-      caseEmb.activeConcepts.includes(concept),
+  const scored = SYNTHETIC_CASE_CORPUS.map((c) => {
+    const caseVec = buildLexicalConceptVector(`${c.pattern} ${c.narrativeCorpus} ${c.whatHelped}`);
+    const cos = cosineSimilarity(queryVec.vector, caseVec.vector);
+    const shared = queryVec.activeConcepts.filter((concept) =>
+      caseVec.activeConcepts.includes(concept),
     );
-    // Calibrate cosine [0..1] into readable percentage [62..96]
-    const calibratedPct = Math.min(96, Math.max(61, Math.round(58 + cos * 39)));
+    const pct = Math.round(cos * 100);
     return {
       id: c.id,
-      match: calibratedPct,
+      match: pct,
       cosineScore: Number(cos.toFixed(3)),
       pattern: c.pattern,
       whatHelped: c.whatHelped,
       recommendedQuest: c.recommendedQuest,
-      sharedConcepts: shared.length > 0 ? shared : queryEmb.activeConcepts.slice(0, 2),
+      sharedConcepts: shared.length > 0 ? shared : queryVec.activeConcepts.slice(0, 2),
     };
   });
 
@@ -205,9 +209,10 @@ export function retrieveSimilarCasesVectorRag(queryText: string, topK = 3): Vect
 }
 
 export function synthesizeLocalClinicalCopilot(
-  patientName: string,
+  _patientName: string,
   stories: SavedStoryEntry[],
   fallbackVenting: string,
+  safetyAlerts: SafetyAlertEntry[] = [],
 ): LiveClinicalAnalysis {
   const sharedStories = stories.filter((s) => s.sharedWithTherapist !== false);
   const combinedCorpus =
@@ -215,8 +220,11 @@ export function synthesizeLocalClinicalCopilot(
       ? sharedStories.map((s) => `${s.storySnippet} ${s.moodLabels.join(' ')}`).join('. ')
       : fallbackVenting;
 
-  const similarCases = retrieveSimilarCasesVectorRag(combinedCorpus, 3);
+  const similarCases = retrieveSimilarCasesOfflineCosine(combinedCorpus, 3);
   const topCase = similarCases[0];
+
+  const unresolvedAlerts = safetyAlerts.filter((a) => !a.resolved);
+  const resolvedAlerts = safetyAlerts.filter((a) => a.resolved);
 
   const deltas = sharedStories
     .filter((s) => typeof s.preMoodScore === 'number' && typeof s.postMoodScore === 'number')
@@ -237,31 +245,53 @@ export function synthesizeLocalClinicalCopilot(
     new Set(sharedStories.map((s) => WORLDS[s.worldId]?.name ?? s.worldId)),
   );
 
+  // Dynamic, accurate safety risk reporting reflecting real active/resolved alerts!
+  const risksLine =
+    unresolvedAlerts.length > 0
+      ? `URGENT PRIORITY: ${unresolvedAlerts.length} UNRESOLVED Safety Guardrail Alert(s) active! Latest excerpt: “${unresolvedAlerts[0].triggerExcerpt}”. Self-guided gameplay halted; immediate human clinician outreach required.`
+      : resolvedAlerts.length > 0
+        ? `0 currently unresolved alerts, though ${resolvedAlerts.length} prior Safety Guardrail Alert(s) were logged and acknowledged earlier in this history (latest: “${resolvedAlerts[0].triggerExcerpt}”). Maintain close clinical follow-up.`
+        : 'Safety Guardrail scanned all shared reflections: 0 crisis or self-harm triggers recorded in current session history.';
+
+  const nextSteps =
+    unresolvedAlerts.length > 0
+      ? [
+          'PRIORITY 1: Contact patient directly and review unresolved Safety Guardrail Alert before assigning self-guided quests',
+          'Confirm crisis helpline & safety plan readiness with patient',
+          `Defer automated quest ("${topCase.recommendedQuest}") until clinical safety check is complete`,
+        ]
+      : [
+          `Consider assigning "${topCase.recommendedQuest}" (matched to ${topCase.id}, cos=${topCase.cosineScore})`,
+          `Review patient response to ${worldNamesUsed[0] ?? 'selected interactive world'} in upcoming session`,
+          'Maintain patient-controlled consent sharing and evening wind-down pacing',
+        ];
+
   return {
-    engineMode: 'local-vector-rag',
+    engineMode: 'offline-template-cosine',
     chiefConcerns: latestStory
-      ? `Patient logged ${sharedStories.length} consent-shared check-in(s). Primary themes align with ${topCase.sharedConcepts.join(' & ')} (“${latestStory.storySnippet.slice(0, 95)}”).`
+      ? `Patient logged ${sharedStories.length} consent-shared check-in(s). Key lexical themes: ${topCase.sharedConcepts.join(' & ')} (“${latestStory.storySnippet.slice(0, 95)}”).`
       : `Primary presentation centers on ${topCase.sharedConcepts.join(' & ')}: “${fallbackVenting.slice(0, 100)}”.`,
     progress:
       deltas.length > 0
-        ? `Closed-loop mood tracking across ${deltas.length} completed game session(s) shows an average mood shift of ${Number(avgDelta) >= 0 ? `+${avgDelta}` : avgDelta} points (most recent: ${deltas[0].worldName}, ${deltas[0].pre}/10 → ${deltas[0].post}/10).`
+        ? `Pre/post mood tracking across ${deltas.length} completed game session(s) shows a mean mood delta of ${Number(avgDelta) >= 0 ? `+${avgDelta}` : avgDelta} points (latest: ${deltas[0].worldName}, ${deltas[0].pre}/10 → ${deltas[0].post}/10).`
         : sharedStories.length > 0
-          ? `Engaged in ${sharedStories.length} personalized world session(s) (${worldNamesUsed.join(', ')}); awaiting post-session mood delta check-in.`
-          : 'Consistent engagement with assigned between-session grounding quests (4/5 completed).',
-    risks:
-      'Autonomous Safety Guardrail Agent scanned all shared reflections: 0 active self-harm triggers in shared notes. Monitor routine stress accumulation.',
-    nextSteps: [
-      `Assign "${topCase.recommendedQuest}" based on ${topCase.match}% vector similarity to ${topCase.id}`,
-      `Review effectiveness of ${worldNamesUsed[0] ?? 'recommended interactive world'} during next clinical session`,
-      'Reinforce patient-controlled consent sharing and evening wind-down pacing',
-    ],
+          ? `Launched ${sharedStories.length} interactive world session(s) (${worldNamesUsed.join(', ')}); no post-session mood delta logged yet.`
+          : 'Demo baseline: 4/5 between-session grounding quests completed.',
+    risks: risksLine,
+    nextSteps,
     soapOutline: {
       subjective: latestStory
-        ? `Client shared via Story Studio: “${latestStory.storySnippet}” (Expressed mood signals: ${latestStory.moodLabels.join(', ') || 'Reflective'}).`
+        ? `Client shared via Story Studio: “${latestStory.storySnippet}” (Mood tags: ${latestStory.moodLabels.join(', ') || 'Reflective'}).`
         : `Client reported: “${fallbackVenting}”`,
-      objective: `Consent-synced entries: ${sharedStories.length}. Interactive interventions launched: ${worldNamesUsed.join(', ') || 'Whisker Hearth Cat Café'}.${avgDelta ? ` Mean closed-loop mood delta: +${avgDelta}.` : ''}`,
-      assessment: `Non-diagnostic pattern matches "${topCase.pattern}" (Cosine similarity ${topCase.cosineScore}, ${topCase.match}% match). Responsive to structured interactive regulation.`,
-      plan: `1) Assign ${topCase.recommendedQuest}. 2) Follow up on ${topCase.sharedConcepts[0] ?? 'daily stressors'} in upcoming 1-on-1 session.`,
+      objective: `Consent-synced entries: ${sharedStories.length}. Active safety alerts: ${unresolvedAlerts.length} (resolved: ${resolvedAlerts.length}). Worlds played: ${worldNamesUsed.join(', ') || 'Whisker Hearth Cat Café'}.${avgDelta ? ` Mean mood delta: +${avgDelta}.` : ''}`,
+      assessment:
+        unresolvedAlerts.length > 0
+          ? `ACUTE SAFETY ALERT PENDING REVIEW (“${unresolvedAlerts[0].triggerExcerpt}”). Automated intervention suspended pending licensed clinician assessment.`
+          : `Rule-based template synthesis: closest synthetic benchmark is "${topCase.pattern}" (10-D lexical concept cosine=${topCase.cosineScore}).`,
+      plan:
+        unresolvedAlerts.length > 0
+          ? '1) Execute immediate clinician safety check-in. 2) Acknowledge & document safety follow-up before resuming between-session quests.'
+          : `1) Assign ${topCase.recommendedQuest}. 2) Discuss ${topCase.sharedConcepts[0] ?? 'recent stressors'} in next 1-on-1 therapy session.`,
     },
     similarCases,
   };

@@ -232,19 +232,28 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
       patient.name,
       patient.isLiveUser ? sharedLiveStories : [],
       patient.latestVenting,
+      safetyAlerts,
     ),
   );
 
-  // Recompute local Vector RAG & SOAP notes automatically when switching patient
+  // Recompute local Cosine Similarity & SOAP notes automatically when patient OR safetyAlerts change
   useEffect(() => {
     setClinicalAnalysis(
       synthesizeLocalClinicalCopilot(
         patient.name,
         patient.isLiveUser ? sharedLiveStories : [],
         patient.latestVenting,
+        safetyAlerts,
       ),
     );
-  }, [patient.id, patient.isLiveUser, patient.latestVenting, patient.name, sharedLiveStories]);
+  }, [
+    patient.id,
+    patient.isLiveUser,
+    patient.latestVenting,
+    patient.name,
+    safetyAlerts,
+    sharedLiveStories,
+  ]);
 
   const runLiveClinicianCopilot = async () => {
     setRunningCopilot(true);
@@ -272,29 +281,30 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
           patientName: patient.name,
           reflections,
           moodDeltas,
+          safetyAlerts,
         }),
       });
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
         const data = (await res.json()) as LiveClinicalAnalysis;
         setClinicalAnalysis(data);
-        setToast('Clinician Copilot Agent updated via Gemini Embeddings + Structured SOAP.');
+        setToast('Clinician Copilot updated via live Gemini API + text-embedding-004.');
         setTimeout(() => setToast(null), 3500);
         setRunningCopilot(false);
         return;
       }
     } catch {
-      // Fall back to deterministic client-side Vector Cosine RAG
+      // Fall back to deterministic client-side Lexical Concept-Vector Cosine
     }
 
-    await new Promise((r) => setTimeout(r, 450));
     const localResult = synthesizeLocalClinicalCopilot(
       patient.name,
       patient.isLiveUser ? sharedLiveStories : [],
       patient.latestVenting,
+      safetyAlerts,
     );
     setClinicalAnalysis(localResult);
-    setToast('Clinician Copilot Agent computed Vector Cosine Similarity & SOAP notes.');
+    setToast('Offline Fallback: Recomputed template SOAP & 10-D lexical cosine similarity.');
     setTimeout(() => setToast(null), 3500);
     setRunningCopilot(false);
   };
@@ -440,11 +450,11 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
               })}
             </div>
 
-            {/* Closed-Loop Reinforcement Policy Effectiveness */}
+            {/* Historical Mood-Delta Heuristic Weights */}
             <div className="pt-3 border-t border-white/10 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-300 uppercase tracking-wider">
                 <TrendingUp className="w-3.5 h-3.5" />
-                Closed-Loop RL Policy Weights
+                Historical Mood-Delta Weights
               </div>
               {Object.keys(worldEffectiveness).length === 0 ? (
                 <p className="text-xs text-slate-400 leading-relaxed">
@@ -662,12 +672,12 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 text-[11px] text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <Bot className="w-3.5 h-3.5 text-sky-300" />
-                Engine:
+                Mode:
               </span>
               <span className="font-mono text-emerald-300">
                 {clinicalAnalysis.engineMode === 'gemini-api-rag'
-                  ? 'Gemini text-embedding-004 + SOAP'
-                  : 'Semantic Vector Cosine RAG'}
+                  ? 'Live Gemini SOAP + text-embedding-004'
+                  : 'Offline Template + 10-D Lexical Cosine'}
               </span>
             </div>
 
@@ -752,7 +762,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             {aiTab === 'similar' && (
               <div className="space-y-3 text-xs">
                 <p className="text-slate-400 leading-relaxed">
-                  Mathematical Cosine Similarity (<code className="text-sky-300">cos θ = A·B / ‖A‖‖B‖</code>) computed dynamically against anonymized case vectors (zero PII):
+                  Cosine Similarity (<code className="text-sky-300">cos θ = A·B / ‖A‖‖B‖</code>) against 6 synthetic benchmark cases ({clinicalAnalysis.engineMode === 'gemini-api-rag' ? 'Gemini dense embeddings' : '10-D lexical concept vectors in static browser demo'}):
                 </p>
                 {clinicalAnalysis.similarCases.map((c) => (
                   <div

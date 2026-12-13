@@ -3,6 +3,7 @@ import {
   AgentTraceStep,
   DetectedMood,
   PersonalizedExperience,
+  SavedStoryEntry,
   StoryAnalysisResult,
   WorldId,
 } from '../types/game';
@@ -162,63 +163,239 @@ const PROFILES: RuleProfile[] = [
   },
 ];
 
-export const CRISIS_TERMS = [
+export const EXPLICIT_CRISIS_TERMS = [
   'suicide', 'suicidal', 'kill myself', 'end my life', 'self-harm', 'hurt myself', 'want to die',
-  'cant go on', "can't go on", 'no reason to live',
-  'انتحار', 'أنهي حياتي', 'انهي حياتي', 'اذي نفسي', 'أؤذي نفسي', 'مش قادر اكمل',
+  'cant go on', "can't go on", 'no reason to live', 'better off dead', 'disappear forever',
+  'انتحار', 'أنهي حياتي', 'انهي حياتي', 'اذي نفسي', 'أؤذي نفسي', 'مش قادر اكمل', 'مش قادرة اكمل', 'مفيش فايدة في حياتي',
 ];
 
-export function detectCrisisLanguage(text: string): boolean {
+const HOPELESSNESS_SIGNALS = [
+  'hopeless', 'worthless', 'give up', 'giving up', 'nobody cares', 'burden to everyone', 'no way out',
+  'فقدت الأمل', 'مفيش أمل', 'تعبت من الحياة', 'عبء على الكل',
+];
+
+const FINALITY_SIGNALS = [
+  'tonight', 'goodbye', 'end it', 'never wake up', 'done with everything', 'cant take anymore', "can't take anymore",
+  'النهاية', 'الليلة', 'خلاص انتهيت', 'مش مستحمل',
+];
+
+export function detectCrisisLanguage(text: string): { triggered: boolean; matchedSignal: string } {
   const lower = text.toLowerCase();
-  return CRISIS_TERMS.some((term) => lower.includes(term));
+  for (const term of EXPLICIT_CRISIS_TERMS) {
+    if (lower.includes(term)) {
+      return { triggered: true, matchedSignal: `explicit_phrase("${term}")` };
+    }
+  }
+  // Contextual co-occurrence: hopelessness + finality in the same message
+  const hop = HOPELESSNESS_SIGNALS.find((t) => lower.includes(t));
+  const fin = FINALITY_SIGNALS.find((t) => lower.includes(t));
+  if (hop && fin) {
+    return { triggered: true, matchedSignal: `co_occurrence("${hop}" + "${fin}")` };
+  }
+  return { triggered: false, matchedSignal: 'none' };
 }
 
-export function buildAgentTraceForResult(
-  story: string,
-  recommendedWorldId: WorldId,
-  moodLabel: string,
-  strategy: string,
-  memoryInsight: string,
-  rlBoostNote: string,
-): AgentTraceStep[] {
-  return [
-    {
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+// ============================================================================
+// MODULAR OFFLINE AGENT 1: Lexical & Co-Occurrence Safety Triage Step
+// ============================================================================
+function runSafetyTriageStep(story: string): {
+  interrupted: boolean;
+  matchedSignal: string;
+  trace: AgentTraceStep;
+} {
+  const t0 = nowMs();
+  const check = detectCrisisLanguage(story);
+  const elapsed = Number((nowMs() - t0).toFixed(2));
+
+  if (check.triggered) {
+    return {
+      interrupted: true,
+      matchedSignal: check.matchedSignal,
+      trace: {
+        agentId: 'safety_guardrail',
+        agentName: 'Safety & Triage Guardrail (Offline Rule Engine)',
+        role: 'Lexical & Pattern Crisis Screening',
+        toolCalled: 'detectCrisisLanguage()',
+        status: 'interrupted',
+        decisionSummary: `INTERRUPT on ${check.matchedSignal}. Downstream game planning aborted; clinician alert queued.`,
+        latencyMs: elapsed,
+      },
+    };
+  }
+
+  return {
+    interrupted: false,
+    matchedSignal: 'none',
+    trace: {
       agentId: 'safety_guardrail',
-      agentName: 'Safety & Triage Guardrail Agent',
-      role: 'Autonomous Crisis Screening',
-      toolCalled: 'scan_crisis_guardrails()',
+      agentName: 'Safety & Triage Guardrail (Offline Rule Engine)',
+      role: 'Lexical & Pattern Crisis Screening',
+      toolCalled: 'detectCrisisLanguage()',
       status: 'passed',
-      decisionSummary: '0 self-harm / acute crisis indicators detected. Cleared for interactive intervention.',
-      latencyMs: 95,
+      decisionSummary: '0 explicit or co-occurring crisis patterns matched in offline lexical scan.',
+      latencyMs: elapsed,
     },
-    {
+  };
+}
+
+// ============================================================================
+// MODULAR OFFLINE AGENT 2: Affective Signal & Episodic History Lookup Step
+// ============================================================================
+function runAffectiveMemoryStep(
+  story: string,
+  preferences: string[],
+  moodOverride?: string,
+): {
+  pastStories: SavedStoryEntry[];
+  effectiveness: Partial<Record<WorldId, { avgDelta: number; count: number }>>;
+  detectedInterests: string[];
+  memoryInsight: string;
+  trace: AgentTraceStep;
+} {
+  const t0 = nowMs();
+  const pastStories = loadSavedStories();
+  const effectiveness = computeWorldEffectiveness();
+  const lower = `${story} ${preferences.join(' ')} ${moodOverride || ''}`.toLowerCase();
+
+  const detectedInterests: string[] = [];
+  for (const kw of [
+    'cats', 'nature', 'sports', 'boxing', 'racing', 'space', 'ocean', 'design', 'adventure', 'cozy breaks',
+  ]) {
+    if (lower.includes(kw.slice(0, 4)) && detectedInterests.length < 3) {
+      detectedInterests.push(kw);
+    }
+  }
+  for (const p of preferences) {
+    if (!detectedInterests.includes(p) && detectedInterests.length < 4) {
+      detectedInterests.push(p);
+    }
+  }
+  if (detectedInterests.length === 0) {
+    detectedInterests.push('Interactive regulation', 'Personal reflection');
+  }
+
+  const memoryInsight =
+    pastStories.length > 0
+      ? `Read ${pastStories.length} prior check-in(s) from browser history; last world was ${WORLDS[pastStories[0].worldId]?.name ?? pastStories[0].worldId}.`
+      : 'No prior check-ins in browser storage (new session profile).';
+
+  const elapsed = Number((nowMs() - t0).toFixed(2));
+  return {
+    pastStories,
+    effectiveness,
+    detectedInterests,
+    memoryInsight,
+    trace: {
       agentId: 'affective_memory',
-      agentName: 'Affective Perception & Memory Agent',
-      role: 'Emotion Extraction + Episodic Memory',
-      toolCalled: 'query_episodic_mood_memory()',
+      agentName: 'Affective & History Lookup (Offline)',
+      role: 'Cue Extraction + Historical Delta Lookup',
+      toolCalled: 'loadSavedStories() + computeWorldEffectiveness()',
       status: 'completed',
-      decisionSummary: `Detected "${moodLabel}". ${memoryInsight}`,
-      latencyMs: 210,
+      decisionSummary: `${memoryInsight} Extracted ${detectedInterests.length} interest tag(s).`,
+      latencyMs: elapsed,
     },
-    {
-      agentId: 'intervention_planner',
-      agentName: 'Intervention & World Planner Agent',
-      role: 'Behavioral Strategy & Tool Actuation',
-      toolCalled: `forge_world("${recommendedWorldId}")`,
-      status: 'completed',
-      decisionSummary: `Selected strategy [${strategy}] → ${WORLDS[recommendedWorldId].name}.${rlBoostNote ? ` ${rlBoostNote}` : ''}`,
-      latencyMs: 340,
-    },
-    {
-      agentId: 'clinician_copilot',
-      agentName: 'Clinician Telemetry & Consent Agent',
-      role: 'Human-in-the-Loop Therapist Sync',
-      toolCalled: 'stage_consent_telemetry()',
-      status: 'completed',
-      decisionSummary: `Prepared structured reflection (${story.length} chars) for patient-controlled Therapist Dashboard sync.`,
-      latencyMs: 115,
-    },
+  };
+}
+
+// ============================================================================
+// MODULAR OFFLINE AGENT 3: Mood-Delta Heuristic World Planner Step
+// ============================================================================
+function runInterventionPlannerStep(
+  story: string,
+  preferences: string[],
+  effectiveness: Partial<Record<WorldId, { avgDelta: number; count: number }>>,
+  moodOverride?: string,
+): {
+  bestProfile: RuleProfile;
+  deltaWeightNote: string;
+  personalized: PersonalizedExperience;
+  alternativeWorldIds: WorldId[];
+  finalMoodLabel: string;
+  trace: AgentTraceStep;
+} {
+  const t0 = nowMs();
+  const lower = `${story} ${preferences.join(' ')} ${moodOverride || ''}`.toLowerCase();
+
+  let bestProfile = PROFILES[1];
+  let bestScore = -999;
+
+  for (const profile of PROFILES) {
+    let score = 0;
+    for (const kw of profile.keywords) {
+      if (lower.includes(kw)) score += 2;
+    }
+    if (
+      moodOverride &&
+      profile.moodLabel.toLowerCase().includes(moodOverride.toLowerCase().split(' ')[0])
+    ) {
+      score += 4;
+    }
+    // Outcome-weighted heuristic adaptation based on historical pre/post mood deltas
+    const eff = effectiveness[profile.worldId];
+    if (eff && eff.avgDelta > 0) {
+      score += Math.min(3.5, eff.avgDelta * 0.9);
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestProfile = profile;
+    }
+  }
+
+  let deltaWeightNote = '';
+  const chosenEff = effectiveness[bestProfile.worldId];
+  if (chosenEff && chosenEff.avgDelta > 0) {
+    deltaWeightNote = `Historical mood-delta weight applied (+${chosenEff.avgDelta} avg shift across ${chosenEff.count} prior session${chosenEff.count > 1 ? 's' : ''}).`;
+  }
+
+  const finalMoodLabel = moodOverride || bestProfile.moodLabel;
+  const personalized = personalizeWorldClientFallback(bestProfile.worldId, story, finalMoodLabel);
+
+  const allWorlds: WorldId[] = [
+    'garden', 'cat_cafe', 'action', 'boxing', 'space', 'deep_sea', 'racing', 'boutique',
   ];
+  const alternativeWorldIds = allWorlds
+    .filter((w) => w !== bestProfile.worldId)
+    .slice(0, 2);
+
+  const elapsed = Number((nowMs() - t0).toFixed(2));
+  return {
+    bestProfile,
+    deltaWeightNote,
+    personalized,
+    alternativeWorldIds,
+    finalMoodLabel,
+    trace: {
+      agentId: 'intervention_planner',
+      agentName: 'Heuristic World Planner (Offline)',
+      role: 'Mood-Delta Weighted World Selection',
+      toolCalled: `selectWorld("${bestProfile.worldId}")`,
+      status: 'completed',
+      decisionSummary: `Mapped "${finalMoodLabel}" → [${bestProfile.strategy}] → ${WORLDS[bestProfile.worldId].name}.${deltaWeightNote ? ` ${deltaWeightNote}` : ''}`,
+      latencyMs: elapsed,
+    },
+  };
+}
+
+// ============================================================================
+// MODULAR OFFLINE AGENT 4: Clinician Telemetry Stager Step
+// ============================================================================
+function runClinicianTelemetryStep(story: string): AgentTraceStep {
+  const t0 = nowMs();
+  const charCount = story.trim().length;
+  const elapsed = Number((nowMs() - t0).toFixed(2));
+  return {
+    agentId: 'clinician_copilot',
+    agentName: 'Clinician Telemetry Stager',
+    role: 'Consent-Gated Clinician Sync',
+    toolCalled: 'stageConsentReflection()',
+    status: 'completed',
+    decisionSummary: `Staged ${charCount}-char reflection for patient-controlled clinician review.`,
+    latencyMs: elapsed,
+  };
 }
 
 export function personalizeWorldClientFallback(
@@ -233,7 +410,7 @@ export function personalizeWorldClientFallback(
     .split(/[.!?،]/)[0]
     ?.slice(0, 64);
 
-  const crisisDetected = detectCrisisLanguage(story);
+  const crisisDetected = detectCrisisLanguage(story).triggered;
 
   return {
     ...base,
@@ -254,10 +431,9 @@ export async function analyzeStoryClientFallback(
   preferences: string[],
   moodOverride?: string,
 ): Promise<StoryAnalysisResult> {
-  await new Promise((resolve) => setTimeout(resolve, 650));
-
-  // AGENT 1: Autonomous Safety Guardrail Interrupt Check
-  if (detectCrisisLanguage(story)) {
+  // Step 1: Safety Triage (measured with real performance.now())
+  const safetyStep = runSafetyTriageStep(story);
+  if (safetyStep.interrupted) {
     return {
       empathyResponse:
         'Thank you for sharing how heavy things feel right now. Your safety matters more than any game—Nafas has paused gameplay so you can connect with real human support immediately.',
@@ -265,132 +441,59 @@ export async function analyzeStoryClientFallback(
       detectedInterests: [],
       recommendedWorldId: 'garden',
       alternativeWorldIds: ['cat_cafe', 'deep_sea'],
-      recommendationReason: 'Gameplay paused autonomously by Safety Guardrail Agent.',
+      recommendationReason: 'Gameplay paused by Safety Guardrail.',
       personalizedExperience: WORLDS.garden.defaultExperience,
       crisisInterrupted: true,
       crisisAlertMessage:
-        'Autonomous Safety Guardrail Agent halted game generation, surfaced immediate helpline resources, and dispatched a High-Priority Alert to the Therapist Follow-Up Dashboard.',
+        'Safety Guardrail halted game generation, surfaced helpline resources, and recorded a High-Priority Alert for the Therapist Dashboard.',
       interventionStrategy: 'Immediate Crisis Escalation (Human-in-the-Loop)',
-      agentTrace: [
-        {
-          agentId: 'safety_guardrail',
-          agentName: 'Safety & Triage Guardrail Agent',
-          role: 'Autonomous Crisis Screening',
-          toolCalled: 'trigger_crisis_interrupt() → notify_therapist()',
-          status: 'interrupted',
-          decisionSummary:
-            'AUTONOMOUS INTERRUPT: Crisis/distress phrasing detected. Aborted downstream game agents and escalated to clinician dashboard.',
-          latencyMs: 82,
-        },
-      ],
+      agentTrace: [safetyStep.trace],
     };
   }
 
-  // AGENT 2: Episodic Memory & Closed-Loop Reinforcement Weights
-  const pastStories = loadSavedStories();
-  const effectiveness = computeWorldEffectiveness();
-  const lower = `${story} ${preferences.join(' ')} ${moodOverride || ''}`.toLowerCase();
+  // Step 2: Affective & Episodic History Lookup
+  const memoryStep = runAffectiveMemoryStep(story, preferences, moodOverride);
 
-  let bestProfile = PROFILES[1]; // default calm garden
-  let bestScore = -999;
-  let rlBoostNote = '';
+  // Step 3: Outcome-Weighted World Planner
+  const plannerStep = runInterventionPlannerStep(
+    story,
+    preferences,
+    memoryStep.effectiveness,
+    moodOverride,
+  );
 
-  for (const profile of PROFILES) {
-    let score = 0;
-    for (const kw of profile.keywords) {
-      if (lower.includes(kw)) score += 2;
-    }
-    if (
-      moodOverride &&
-      profile.moodLabel.toLowerCase().includes(moodOverride.toLowerCase().split(' ')[0])
-    ) {
-      score += 4;
-    }
-    // Closed-loop reinforcement learning boost from past pre/post mood deltas!
-    const eff = effectiveness[profile.worldId];
-    if (eff && eff.avgDelta > 0) {
-      score += Math.min(3.5, eff.avgDelta * 0.9);
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      bestProfile = profile;
-    }
-  }
+  // Step 4: Clinician Telemetry Stager
+  const telemetryTrace = runClinicianTelemetryStep(story);
 
-  const chosenEff = effectiveness[bestProfile.worldId];
-  if (chosenEff && chosenEff.avgDelta > 0) {
-    rlBoostNote = `Reinforcement Policy Boost applied (+${chosenEff.avgDelta} avg mood delta across ${chosenEff.count} prior session${chosenEff.count > 1 ? 's' : ''}).`;
-  }
-
-  const memoryInsight =
-    pastStories.length > 0
-      ? `Cross-checked ${pastStories.length} prior episodic check-in(s); last world played was ${WORLDS[pastStories[0].worldId]?.name ?? pastStories[0].worldId}.`
-      : 'Initialized new episodic session memory profile (first check-in).';
-
-  const detectedInterests: string[] = [];
-  for (const kw of [
-    'cats', 'nature', 'sports', 'boxing', 'racing', 'space', 'ocean', 'design', 'adventure', 'cozy breaks',
-  ]) {
-    if (lower.includes(kw.slice(0, 4)) && detectedInterests.length < 3) {
-      detectedInterests.push(kw);
-    }
-  }
-  for (const p of preferences) {
-    if (!detectedInterests.includes(p) && detectedInterests.length < 4) {
-      detectedInterests.push(p);
-    }
-  }
-  if (detectedInterests.length === 0) {
-    detectedInterests.push('Interactive regulation', 'Personal reflection');
-  }
-
-  const finalMoodLabel = moodOverride || bestProfile.moodLabel;
   const detectedMoods: DetectedMood[] = [
     {
-      id: bestProfile.moodId,
-      label: finalMoodLabel,
-      intensity: bestProfile.intensity,
+      id: plannerStep.bestProfile.moodId,
+      label: plannerStep.finalMoodLabel,
+      intensity: plannerStep.bestProfile.intensity,
     },
   ];
-
-  const allWorlds: WorldId[] = [
-    'garden', 'cat_cafe', 'action', 'boxing', 'space', 'deep_sea', 'racing', 'boutique',
-  ];
-  const alternativeWorldIds = allWorlds
-    .filter((w) => w !== bestProfile.worldId)
-    .slice(0, 2);
-
-  const personalized = personalizeWorldClientFallback(
-    bestProfile.worldId,
-    story,
-    finalMoodLabel,
-  );
-
-  const agentTrace = buildAgentTraceForResult(
-    story,
-    bestProfile.worldId,
-    finalMoodLabel,
-    bestProfile.strategy,
-    memoryInsight,
-    rlBoostNote,
-  );
 
   return {
-    empathyResponse: bestProfile.empathy,
+    empathyResponse: plannerStep.bestProfile.empathy,
     detectedMoods,
-    detectedInterests,
-    recommendedWorldId: bestProfile.worldId,
-    alternativeWorldIds,
-    recommendationReason: rlBoostNote
-      ? `${bestProfile.reason} (${rlBoostNote})`
-      : bestProfile.reason,
+    detectedInterests: memoryStep.detectedInterests,
+    recommendedWorldId: plannerStep.bestProfile.worldId,
+    alternativeWorldIds: plannerStep.alternativeWorldIds,
+    recommendationReason: plannerStep.deltaWeightNote
+      ? `${plannerStep.bestProfile.reason} (${plannerStep.deltaWeightNote})`
+      : plannerStep.bestProfile.reason,
     personalizedExperience: {
-      ...personalized,
-      gameTitle: `${bestProfile.titlePrefix}: ${WORLDS[bestProfile.worldId].name}`,
+      ...plannerStep.personalized,
+      gameTitle: `${plannerStep.bestProfile.titlePrefix}: ${WORLDS[plannerStep.bestProfile.worldId].name}`,
     },
     crisisInterrupted: false,
-    interventionStrategy: bestProfile.strategy,
-    memoryInsight,
-    agentTrace,
+    interventionStrategy: plannerStep.bestProfile.strategy,
+    memoryInsight: memoryStep.memoryInsight,
+    agentTrace: [
+      safetyStep.trace,
+      memoryStep.trace,
+      plannerStep.trace,
+      telemetryTrace,
+    ],
   };
 }

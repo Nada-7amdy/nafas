@@ -43,12 +43,14 @@ import {
   addAssignedDoctorQuest,
   clearAllStories,
   deleteStoryEntry,
+  fetchServerClinicalState,
   loadAssignedDoctorQuests,
   loadSafetyAlerts,
   loadSavedStories,
   loadUserPreferences,
   loadWorldProgress,
   pushSafetyAlert,
+  pushServerClinicalState,
   recordWorldSession,
   resolveSafetyAlert,
   saveStoryEntry,
@@ -93,6 +95,32 @@ export default function App() {
   const [assignedQuests, setAssignedQuests] = useState<string[]>(() => loadAssignedDoctorQuests());
 
   const unresolvedAlertsCount = safetyAlerts.filter((a) => !a.resolved).length;
+  const [serverSyncActive, setServerSyncActive] = useState<boolean>(false);
+
+  // Pull cross-device clinical state on mount when running against Express server.ts
+  useEffect(() => {
+    let active = true;
+    fetchServerClinicalState().then((remote) => {
+      if (!active || !remote.synced) return;
+      setServerSyncActive(true);
+      if (remote.stories && remote.stories.length > 0) setSavedStories(remote.stories);
+      if (remote.safetyAlerts && remote.safetyAlerts.length > 0) setSafetyAlerts(remote.safetyAlerts);
+      if (remote.assignedQuests && remote.assignedQuests.length > 0) setAssignedQuests(remote.assignedQuests);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Push clinical state updates across devices whenever Express server is reachable
+  useEffect(() => {
+    if (!serverSyncActive) return;
+    void pushServerClinicalState({
+      stories: savedStories,
+      safetyAlerts,
+      assignedQuests,
+    });
+  }, [assignedQuests, safetyAlerts, savedStories, serverSyncActive]);
 
   const launchWorld = useCallback(
     (

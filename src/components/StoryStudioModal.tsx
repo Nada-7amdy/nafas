@@ -26,7 +26,6 @@ import {
 import { soundEngine } from '../utils/soundEngine';
 import {
   analyzeStoryClientFallback,
-  buildAgentTraceForResult,
   personalizeWorldClientFallback,
 } from '../utils/demoAiFallback';
 import { WorldArtArtwork } from './WorldArtCard';
@@ -174,16 +173,6 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
   };
 
   const handlePipelineOutput = (analysis: StoryAnalysisResult, rawStory: string) => {
-    if (!analysis.agentTrace || analysis.agentTrace.length === 0) {
-      analysis.agentTrace = buildAgentTraceForResult(
-        rawStory,
-        analysis.recommendedWorldId,
-        analysis.detectedMoods[0]?.label || 'Reflective',
-        analysis.interventionStrategy || 'Behavioral Activation & Flow',
-        analysis.memoryInsight || 'Session context evaluated.',
-        '',
-      );
-    }
     if (analysis.crisisInterrupted) {
       onSafetyAlertTriggered?.(rawStory);
     }

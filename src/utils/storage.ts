@@ -233,3 +233,43 @@ export function saveUserPreferences(prefs: string[]): void {
     // Ignore storage errors
   }
 }
+
+// Optional cross-device sync when running against the Express backend (server.ts).
+// Silently no-ops when hosted on static GitHub Pages.
+export async function fetchServerClinicalState(): Promise<{
+  synced: boolean;
+  stories?: SavedStoryEntry[];
+  safetyAlerts?: SafetyAlertEntry[];
+  assignedQuests?: string[];
+}> {
+  try {
+    const res = await fetch('/api/clinical-state');
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return { synced: false };
+    const data = await res.json();
+    return {
+      synced: true,
+      stories: Array.isArray(data.stories) ? data.stories : undefined,
+      safetyAlerts: Array.isArray(data.safetyAlerts) ? data.safetyAlerts : undefined,
+      assignedQuests: Array.isArray(data.assignedQuests) ? data.assignedQuests : undefined,
+    };
+  } catch {
+    return { synced: false };
+  }
+}
+
+export async function pushServerClinicalState(payload: {
+  stories?: SavedStoryEntry[];
+  safetyAlerts?: SafetyAlertEntry[];
+  assignedQuests?: string[];
+}): Promise<void> {
+  try {
+    await fetch('/api/clinical-state/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Static host (GitHub Pages) — local browser storage remains active
+  }
+}
