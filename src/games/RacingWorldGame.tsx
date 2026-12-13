@@ -137,10 +137,27 @@ export const RacingWorldGame: React.FC<ActiveGameProps> = ({
       justPressed.clear();
     };
 
+    let pointerSteer = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerSteer = e.clientX < window.innerWidth * 0.5 ? -1 : 1;
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (pointerSteer === 0) return;
+      pointerSteer = e.clientX < window.innerWidth * 0.5 ? -1 : 1;
+    };
+    const onPointerUp = () => {
+      pointerSteer = 0;
+    };
+
     window.addEventListener('resize', resize);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
 
     const tick = (now: number) => {
       const rawDt = (now - lastTime) / 1000;
@@ -154,8 +171,8 @@ export const RacingWorldGame: React.FC<ActiveGameProps> = ({
 
         const curve = Math.sin(elapsed * 0.55) * 0.55 + Math.cos(elapsed * 0.28) * 0.35;
 
-        // Steering
-        let steerInput = 0;
+        // Steering (Keyboard + Touch Left/Right screen halves)
+        let steerInput = pointerSteer;
         if (held.has('a') || held.has('arrowleft')) steerInput -= 1;
         if (held.has('d') || held.has('arrowright')) steerInput += 1;
         car.steerVel += (steerInput * 2.15 - car.steerVel) * Math.min(1, dt * 11);
@@ -545,6 +562,10 @@ export const RacingWorldGame: React.FC<ActiveGameProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     };
   }, [experience.heroName, onFinish, onHudUpdate]);
 
@@ -555,7 +576,24 @@ export const RacingWorldGame: React.FC<ActiveGameProps> = ({
         className="block w-full h-full select-none touch-none"
         aria-label="Neon Horizon High-Speed Car Racing Canvas"
       />
-      <div className="pointer-events-auto absolute bottom-5 left-5 flex items-center gap-1.5 bg-[#070e1a]/90 border border-white/15 rounded-lg p-1.5">
+      <div className="md:hidden pointer-events-auto absolute bottom-5 right-5 flex items-center gap-2">
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+          }}
+          onPointerCancel={() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }))}
+          className="px-4 py-2.5 rounded-xl bg-amber-400/25 border border-amber-400/60 text-xs font-bold text-amber-100 active:bg-amber-400/45"
+        >
+          HOLD NITRO
+        </button>
+      </div>
+      <div className="hidden sm:flex pointer-events-auto absolute bottom-5 left-5 items-center gap-1.5 bg-[#070e1a]/90 border border-white/15 rounded-lg p-1.5">
         <span className="text-xs text-slate-400 px-2">Paint</span>
         {CAR_PAINTS.map((p, i) => (
           <button

@@ -158,46 +158,38 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
   onAssignQuestToPatient,
 }) => {
   const sharedLiveStories = useMemo(
-    () => savedStories.filter((s) => s.sharedWithTherapist !== false),
+    () => savedStories.filter((s) => s.sharedWithTherapist === true),
     [savedStories],
   );
   const unresolvedAlerts = useMemo(
     () => safetyAlerts.filter((a) => !a.resolved),
     [safetyAlerts],
   );
-  const worldEffectiveness = useMemo(() => computeWorldEffectiveness(), [savedStories]);
+  // Strictly compute mood-delta weights ONLY over opt-in shared stories (zero private leakage!)
+  const worldEffectiveness = useMemo(() => computeWorldEffectiveness(true), [savedStories]);
 
-  // Build a live dynamic patient profile whenever the judge/user has shared stories in Story Studio!
+  // Build a live dynamic patient profile ONLY from opt-in shared stories (with real recorded scores only!)
   const patientsList: PatientProfile[] = useMemo(() => {
     if (sharedLiveStories.length === 0) return DEMO_PATIENTS;
     const latest = sharedLiveStories[0];
-    const timelinePts = sharedLiveStories
-      .slice(0, 5)
-      .reverse()
-      .map((s, idx) => ({
-        day: `#${idx + 1}`,
-        mood: s.moodLabels[0]?.split(' ')[0] || 'Logged',
-        score: s.postMoodScore ?? s.preMoodScore ?? 6,
-      }));
+    const realPts: { day: string; mood: string; score: number }[] = [];
+    for (const [idx, s] of [...sharedLiveStories].slice(0, 4).reverse().entries()) {
+      if (typeof s.preMoodScore === 'number') {
+        realPts.push({ day: `#${idx + 1} Pre`, mood: 'Baseline', score: s.preMoodScore });
+      }
+      if (typeof s.postMoodScore === 'number') {
+        realPts.push({ day: `#${idx + 1} Post`, mood: 'Post-Play', score: s.postMoodScore });
+      }
+    }
     const livePatient: PatientProfile = {
       id: 'live_user',
-      name: 'Live Session Patient (You)',
+      name: 'Live Opt-In Patient (You)',
       age: 24,
       isLiveUser: true,
       riskLevel: unresolvedAlerts.length > 0 ? 'red' : 'green',
-      interests: ['live check-in', latest.interventionStrategy || 'adaptive play'],
+      interests: ['opt-in check-in', latest.interventionStrategy || 'adaptive play'],
       goals: ['Between-session emotional regulation', 'Closed-loop mood tracking'],
-      moodTimeline:
-        timelinePts.length >= 2
-          ? timelinePts
-          : [
-              { day: 'Before', mood: 'Baseline', score: latest.preMoodScore ?? 4 },
-              {
-                day: 'After',
-                mood: 'Post-Play',
-                score: latest.postMoodScore ?? (latest.preMoodScore ?? 4) + 2,
-              },
-            ],
+      moodTimeline: realPts,
       latestVenting: latest.storySnippet,
       aiMood: {
         label: latest.moodLabels[0] || 'Reflective',
@@ -206,7 +198,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
       },
       recommendedWorld: latest.worldId,
       recommendedReason: `Actuated by 4-Agent Pipeline (${latest.gameTitle}).`,
-      tasksCompleted: `${sharedLiveStories.length} live check-in(s)`,
+      tasksCompleted: `${sharedLiveStories.length} opt-in check-in(s)`,
     };
     return [livePatient, ...DEMO_PATIENTS];
   }, [sharedLiveStories, unresolvedAlerts.length]);
@@ -288,7 +280,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
       if (res.ok && ct.includes('application/json')) {
         const data = (await res.json()) as LiveClinicalAnalysis;
         setClinicalAnalysis(data);
-        setToast('Clinician Copilot updated via live Gemini API + text-embedding-004.');
+        setToast('Clinician Copilot updated via live Gemini API + gemini-embedding-001.');
         setTimeout(() => setToast(null), 3500);
         setRunningCopilot(false);
         return;
@@ -344,7 +336,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Dr. Mona Hassan · Serenity Clinic · Human-in-the-Loop Multi-Agent Decision Support
+                Assigned Therapist Portal · Human-in-the-Loop Decision Support (Single-Device / LAN Sync Demo)
               </p>
             </div>
           </div>
@@ -540,36 +532,42 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-200">Between-Session Mood Trajectory</span>
-                <span className="text-slate-400">1 = Heavy · 10 = Grounded</span>
+                <span className="text-slate-400">Recorded Scores Only (1–10)</span>
               </div>
-              <div
-                className="grid gap-2 items-end h-28 pt-2"
-                style={{
-                  gridTemplateColumns: `repeat(${Math.max(2, patient.moodTimeline.length)}, minmax(0, 1fr))`,
-                }}
-              >
-                {patient.moodTimeline.map((pt, idx) => (
-                  <div
-                    key={`${pt.day}_${idx}`}
-                    className="flex flex-col items-center gap-1.5 h-full justify-end"
-                  >
-                    <span className="text-[10px] font-mono text-slate-300">{pt.score}/10</span>
-                    <div className="w-full max-w-[36px] bg-white/5 rounded-t-lg overflow-hidden h-16 flex items-end">
-                      <div
-                        className="w-full rounded-t-lg transition-all"
-                        style={{
-                          height: `${Math.min(100, Math.max(10, pt.score * 10))}%`,
-                          background:
-                            pt.score <= 4
-                              ? 'linear-gradient(to top, #f59e0b, #fbbf24)'
-                              : 'linear-gradient(to top, #10b981, #34d399)',
-                        }}
-                      />
+              {patient.moodTimeline.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4">
+                  No numeric mood scores logged yet for this opt-in session.
+                </p>
+              ) : (
+                <div
+                  className="grid gap-2 items-end h-28 pt-2"
+                  style={{
+                    gridTemplateColumns: `repeat(${Math.max(1, patient.moodTimeline.length)}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {patient.moodTimeline.map((pt, idx) => (
+                    <div
+                      key={`${pt.day}_${idx}`}
+                      className="flex flex-col items-center gap-1.5 h-full justify-end"
+                    >
+                      <span className="text-[10px] font-mono text-slate-300">{pt.score}/10</span>
+                      <div className="w-full max-w-[36px] bg-white/5 rounded-t-lg overflow-hidden h-16 flex items-end">
+                        <div
+                          className="w-full rounded-t-lg transition-all"
+                          style={{
+                            height: `${Math.min(100, Math.max(10, pt.score * 10))}%`,
+                            background:
+                              pt.score <= 4
+                                ? 'linear-gradient(to top, #f59e0b, #fbbf24)'
+                                : 'linear-gradient(to top, #10b981, #34d399)',
+                          }}
+                        />
+                      </div>
+                      <span className="text-[11px] text-slate-400 truncate max-w-full">{pt.day}</span>
                     </div>
-                    <span className="text-[11px] text-slate-400 truncate max-w-full">{pt.day}</span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Latest Consent-Shared Reflection */}
@@ -676,7 +674,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
               </span>
               <span className="font-mono text-emerald-300">
                 {clinicalAnalysis.engineMode === 'gemini-api-rag'
-                  ? 'Live Gemini SOAP + text-embedding-004'
+                  ? 'Live Gemini SOAP + gemini-embedding-001'
                   : 'Offline Template + 10-D Lexical Cosine'}
               </span>
             </div>

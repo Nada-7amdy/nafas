@@ -1,6 +1,6 @@
-# Nafas (نَفَس) — AI-Powered Gamified Therapy-Support Platform
+# Nafas (نَفَس) — Agentic Between-Session Support Platform
 
-> **“Therapy that feels like play.”**  
+> **“Between-session support that feels like play.”**  
 > Built by **Team Technova Girls** (Arab Open University — Egypt) for **AI Summit 2026 Hackathon** · **Track 2: Agentic AI & Autonomous Intelligent Systems**.  
 > **Live Interactive Demo:** [https://nada-7amdy.github.io/nafas/](https://nada-7amdy.github.io/nafas/)
 
@@ -51,17 +51,18 @@ Traditional therapy takes place for **1 hour per week** — leaving the remainin
 
 **Nafas** implements a **4-Step Modular Agent Pipeline** where interactive mini-game worlds serve as **Behavioral Actuation Tools** under licensed clinician oversight. All per-agent execution times in the UI trace are measured dynamically at runtime via `performance.now()` (never hardcoded):
 
-1. **Agent 1 — Hybrid Safety & Triage Classifier (`server.ts: agent1_SafetyClassifier` / `demoAiFallback.ts: runSafetyTriageStep`):**  
-   - **Full-Stack Server Mode:** Fast-path lexical screening + a dedicated **Google Gemini Safety Classifier call** (`SAFETY_CLASSIFIER_SCHEMA`) to detect both explicit and implicit crisis intent.
-   - **Static Browser Fallback (GitHub Pages):** Deterministic lexical + hopelessness/finality co-occurrence rule screening.
-   - Upon crisis detection, triggers an **`INTERRUPT`**—halting downstream game generation, surfacing 24/7 crisis lifelines (`16328` Egypt / `988`), and recording a **High-Priority Alert** for the Therapist Dashboard.
-2. **Agent 2 — Affective Perception & Episodic History Agent (`agent2_AffectiveMemory`):**  
-   Dedicated Gemini structured-output call (`AFFECTIVE_PERCEPTION_SCHEMA`) extracting non-diagnostic emotional signals and cross-referencing prior session history.
-3. **Agent 3 — Outcome-Weighted World Planner Agent (`agent3_WorldPlanner`):**  
-   Dedicated Gemini call (`WORLD_PLANNER_SCHEMA`) receiving Agent 2's affective output + **historical pre/post mood-delta heuristic weights**, selecting an intervention strategy (*Low-Arousal Grounding*, *Behavioral Activation & Flow*, or *Somatic Tension Release*) and personalizing 1 of **8 playable worlds**.
-4. **Agent 4 — Clinician Copilot & Cosine Similarity Retrieval (`/api/clinical-copilot` & `src/utils/vectorRag.ts`):**  
-   - **Full-Stack Server Mode:** Uses **Google Gemini `text-embedding-004`** dense embeddings + exact Cosine Similarity ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) over a 6-case synthetic benchmark corpus, paired with live Gemini SOAP Note synthesis (incorporating active/resolved safety alerts) and **cross-device state sync** (`/api/clinical-state`).
-   - **Static GitHub Pages Mode:** Transparently switches to a deterministic clinical template + 10-D lexical concept-vector Cosine Similarity and browser `localStorage` so judges can test the UI without an API key.
+1. **Agent 1 — 2-Layer Bilingual Safety Guardrail (`src/utils/safetyGuardrail.ts` + Gemini `escalate_to_therapist` tool):**  
+   - **Layer 1 (Normalized Egyptian Arabic + MSA + English):** Normalizes Alef/Hamza/Teh-Marbuta/Ya/tashkeel/curly apostrophes, matches colloquial & typo variants, and excludes benign academic/idiom/sports-injury phrases (`npm run eval`: **56/56 passed — 100% Recall, 100% Precision, 0% FPR**).
+   - **Layer 2 (Gemini Function Calling & Schema OR-Gate):** Server declares `escalate_to_therapist` so Gemini autonomously interrupts on implicit crisis intent.
+   - Upon crisis detection, halts gameplay, displays Egypt Mental Health Hotlines (`16328` / `02-20816831`), and pushes a priority alert to the Clinician Dashboard.
+2. **Agent 2 — Autonomous Tool & Episodic Memory Agent (`get_mood_history`, `get_world_effectiveness`):**  
+   Invokes Gemini function calling on the server to inspect prior session history and measured pre/post mood shifts.
+3. **Agent 3 — Closed-Loop World Planner Agent (`agent3` / `runInterventionPlannerStep`):**  
+   Combines affective cues with **closed-loop adaptive policy weights** (from measured pre/post-play mood deltas) to select 1 of **8 touch- & keyboard-playable worlds** and generate 3 custom missions in the user's language (Arabic or English).
+4. **Agent 4 — Strict Opt-In Consent Gate & Clinician Copilot (`/api/clinical-copilot` & `src/utils/vectorRag.ts`):**  
+   - **Strict Opt-In Privacy:** Sharing is **OFF by default** (`sharedWithTherapist = false`). Private sessions never leak into clinician feeds or aggregate mood-delta tables.
+   - **Full-Stack Server Mode:** Uses **Google Gemini `gemini-embedding-001`** dense embeddings + exact Cosine Similarity ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) over a 6-case synthetic benchmark corpus, live Gemini SOAP Note synthesis (reflecting active/resolved safety alerts), `<user_story>` prompt-injection delimiters, and per-IP rate limiting.
+   - **Static GitHub Pages Mode:** Transparently switches to a deterministic clinical template + 10-D interpretable lexical concept-vector Cosine Similarity and browser `localStorage`.
 
 ```text
 Patient Check-in (Text/Voice + Baseline Mood 1–10)

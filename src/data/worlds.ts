@@ -1,10 +1,10 @@
 import { WorldConfig, WorldId } from '../types/game';
-import heroBackdropImg from '../assets/images/nafas_hero_backdrop.jpg';
-import actionCitadelImg from '../assets/images/world_action_citadel_1796883991005.jpg';
-import relaxingGardenImg from '../assets/images/world_relaxing_garden_1796883993801.jpg';
-import catCafeImg from '../assets/images/world_cat_cafe_1796883996422.jpg';
-import boxingArenaImg from '../assets/images/world_boxing_arena_1796883993837.jpg';
-import carRacingImg from '../assets/images/world_car_racing_1796883990244.jpg';
+import heroBackdropImg from '../assets/images/nafas_hero_backdrop.webp';
+import actionCitadelImg from '../assets/images/world_action_citadel_1796883991005.webp';
+import relaxingGardenImg from '../assets/images/world_relaxing_garden_1796883993801.webp';
+import catCafeImg from '../assets/images/world_cat_cafe_1796883996422.webp';
+import boxingArenaImg from '../assets/images/world_boxing_arena_1796883993837.webp';
+import carRacingImg from '../assets/images/world_car_racing_1796883990244.webp';
 
 export const HERO_BACKDROP_PATH = heroBackdropImg;
 
@@ -140,7 +140,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     category: 'Wonder · Sci-Fi Odyssey',
     emotionalPurpose:
       'Feed curiosity and wanderlust across uncharted star clusters, orbital scans, and cosmic beacon puzzles.',
-    controlsHint: 'WASD / Arrows Thrust · Space Scan Pulse · Shift Warp · Esc Pause',
+    controlsHint: 'Touch Drag / WASD Thrust · Tap / Space Scan Pulse · Esc Pause',
     accentHex: '#38bdf8',
     secondaryHex: '#a78bfa',
     bgDarkHex: '#070b18',
@@ -170,7 +170,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     category: 'Mystery · Atmospheric Dive',
     emotionalPurpose:
       'Immerse in quiet wonder among bioluminescent reefs, sonar echoes, gentle manta rays, and sunken treasures.',
-    controlsHint: 'WASD / Arrows Swim · Space Sonar Ping · E / Proximity Collect · Esc Pause',
+    controlsHint: 'Touch Drag / WASD Swim · Tap / Space Sonar Ping · Esc Pause',
     accentHex: '#2dd4bf',
     secondaryHex: '#60a5fa',
     bgDarkHex: '#04121d',
@@ -232,7 +232,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     category: 'Speed · Urban Thrill',
     emotionalPurpose:
       'Experience pure kinetic flow with sweeping night highways, nitro drift boosts, and thrilling overtakes.',
-    controlsHint: 'A/D or Arrows Steer · W Accelerate · Space Nitro Drift · Esc Pause',
+    controlsHint: 'Touch Left/Right or A/D Steer · Hold Nitro / Space · Esc Pause',
     accentHex: '#06b6d4',
     secondaryHex: '#f59e0b',
     bgDarkHex: '#070e1a',

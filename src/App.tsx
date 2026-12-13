@@ -129,7 +129,7 @@ export default function App() {
       storyText = '',
       moodLabels: string[] = [],
       preMoodScore = 4,
-      sharedWithTherapist = true,
+      sharedWithTherapist = false,
       interventionStrategy?: string,
     ) => {
       const exp = experience ?? WORLDS[worldId].defaultExperience;
@@ -366,11 +366,19 @@ export default function App() {
                 </text>
               </svg>
 
+              <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-200">
+                <span>4-Agent Loop</span>
+                <span>·</span>
+                <span>2-Layer AR/EN Safety Interrupt</span>
+                <span>·</span>
+                <span>Opt-In Clinician-in-the-Loop</span>
+              </div>
+
               <p className="text-xl md:text-2xl font-display font-medium text-amber-200/95 tracking-tight">
-                Therapy That Feels Like Play.
+                Between-Session Support That Feels Like Play.
               </p>
               <p className="text-sm md:text-base text-slate-300 max-w-lg leading-relaxed">
-                Share a moment from your day. Nafas uses AI to interpret your story with warmth and transform it into a personalized playable world—while keeping your therapist connected with between-session insights.
+                An autonomous agentic companion for the 167 hours between sessions: screening safety in Arabic & English, adapting 8 interactive worlds from measured mood shifts, and syncing strictly opt-in insights to your therapist.
               </p>
             </div>
 
@@ -385,7 +393,7 @@ export default function App() {
                 className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-semibold rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shadow-lg shadow-amber-500/15"
               >
                 <Sparkles className="w-4 h-4" />
-                Share Your Story
+                See the Agents Work
               </button>
 
               <button
@@ -401,20 +409,8 @@ export default function App() {
               </button>
             </div>
 
-            {/* Promotional Reel & Blueprint Direct Triggers */}
+            {/* Architecture Blueprint & Promo Reel Direct Triggers */}
             <div className="flex flex-wrap items-center gap-5 pt-2 text-xs font-medium text-slate-300">
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playTransition();
-                  setView('TRAILER');
-                }}
-                className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap"
-              >
-                <Film className="w-3.5 h-3.5 text-amber-300" />
-                Watch 90s Promo Reel
-              </button>
-              <span className="text-slate-600" aria-hidden="true">·</span>
               <button
                 type="button"
                 onClick={() => {
@@ -424,17 +420,29 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 text-sky-300" />
-                Director’s Blueprint (Deliverables 1–7)
+                Agentic Architecture & Safety Eval (56/56)
+              </button>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playTransition();
+                  setView('TRAILER');
+                }}
+                className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap"
+              >
+                <Film className="w-3.5 h-3.5 text-amber-300" />
+                Watch 90s Overview Reel
               </button>
             </div>
           </div>
 
           {/* Single Flat Control-Hint Line + Featured Quick World Strip */}
-          <div className="relative z-10 px-8 md:px-14 pb-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
-            <div className="font-mono">
-              Enter Share Story · 1–8 Jump to World · T Promo Reel · M Mute
+          <div className="relative z-10 px-6 md:px-14 pb-5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+            <div className="hidden md:block font-mono">
+              Enter Agentic Studio · 1–8 Jump to World · T Overview Reel · M Mute
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -467,21 +475,21 @@ export default function App() {
           {/* Isolated Full-Viewport Game Canvas / Stage */}
           {renderActiveWorld()}
 
-          {/* Low-Occlusion World-Matched Perimeter HUD (pointer-events: none; no backdrop-filter!) */}
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-20 px-5 pt-4 flex items-start justify-between gap-4">
-            {/* Left World Identity & Mission Progress */}
-            <div className="bg-[#080c15]/88 border border-white/12 rounded-xl px-4 py-2.5 max-w-md">
-              <div className="flex items-center gap-2 text-xs">
+          {/* Responsive Low-Occlusion World-Matched Perimeter HUD */}
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-20 px-3 md:px-5 pt-3 flex flex-wrap items-start justify-between gap-2">
+            {/* Left World Identity, Mission Progress & Integrated Health/Meter Bar */}
+            <div className="bg-[#080c15]/88 border border-white/12 rounded-xl px-3 md:px-4 py-2 max-w-[60vw] sm:max-w-md">
+              <div className="flex items-center gap-1.5 text-xs truncate">
                 <span
-                  className="font-display font-bold text-sm"
+                  className="font-display font-bold text-xs sm:text-sm truncate"
                   style={{ color: activeExperience.themeAccentHex || activeWorld.accentHex }}
                 >
                   {activeExperience.gameTitle}
                 </span>
-                <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-slate-400">{activeWorld.name}</span>
+                <span className="hidden sm:inline text-slate-500" aria-hidden="true">·</span>
+                <span className="hidden sm:inline text-slate-400 truncate">{activeWorld.name}</span>
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+              <div className="hidden md:flex mt-1.5 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
                 {activeExperience.missions.slice(0, 3).map((m, idx) => {
                   const done = hud.missionProgress[idx];
                   return (
@@ -492,40 +500,57 @@ export default function App() {
                       }`}
                     >
                       <span className="font-mono tabular-nums">{done ? '✓' : `${idx + 1}.`}</span>
-                      <span className="max-w-[175px] truncate">{m}</span>
+                      <span className="max-w-[165px] truncate">{m}</span>
                     </span>
                   );
                 })}
               </div>
+              <div className="md:hidden mt-0.5 text-[10px] font-mono text-slate-300">
+                Missions: {hud.missionProgress.filter(Boolean).length}/3
+              </div>
+              {typeof hud.healthPct === 'number' && playPhase === 'PLAYING' && (
+                <div className="mt-1.5">
+                  <div className="text-[10px] text-slate-300 mb-0.5 truncate">{hud.healthText}</div>
+                  <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full transition-all duration-150"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, hud.healthPct))}%`,
+                        backgroundColor: activeExperience.themeAccentHex || activeWorld.accentHex,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Center Dynamic Toast (when active) */}
             {hud.toastMessage && playPhase === 'PLAYING' && (
-              <div className="hidden lg:block bg-[#080c15]/90 border border-amber-400/30 rounded-lg px-4 py-2 text-xs font-medium text-amber-200 max-w-md text-center">
+              <div className="hidden xl:block bg-[#080c15]/90 border border-amber-400/30 rounded-lg px-4 py-2 text-xs font-medium text-amber-200 max-w-md text-center">
                 {hud.toastMessage}
               </div>
             )}
 
             {/* Right Tabular Metrics & Pause/Mute Controls */}
-            <div className="flex items-center gap-2.5">
-              <div className="bg-[#080c15]/88 border border-white/12 rounded-xl px-4 py-2 flex items-center gap-4">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto">
+              <div className="bg-[#080c15]/88 border border-white/12 rounded-xl px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center gap-2.5 sm:gap-4">
                 <div>
-                  <div className="text-[10px] text-slate-400">{hud.primaryLabel}</div>
-                  <div className="text-sm font-mono font-semibold tabular-nums text-white">
+                  <div className="text-[9px] sm:text-[10px] text-slate-400">{hud.primaryLabel}</div>
+                  <div className="text-xs sm:text-sm font-mono font-semibold tabular-nums text-white">
                     {hud.primaryValue}
                   </div>
                 </div>
-                <div className="h-6 w-px bg-white/10" />
+                <div className="h-5 w-px bg-white/10" />
                 <div>
-                  <div className="text-[10px] text-slate-400">{hud.secondaryLabel}</div>
-                  <div className="text-sm font-mono font-semibold tabular-nums text-amber-300">
+                  <div className="text-[9px] sm:text-[10px] text-slate-400">{hud.secondaryLabel}</div>
+                  <div className="text-xs sm:text-sm font-mono font-semibold tabular-nums text-amber-300">
                     {hud.secondaryValue}
                   </div>
                 </div>
                 {hud.tertiaryLabel && (
                   <>
-                    <div className="h-6 w-px bg-white/10" />
-                    <div>
+                    <div className="hidden sm:block h-5 w-px bg-white/10" />
+                    <div className="hidden sm:block">
                       <div className="text-[10px] text-slate-400">{hud.tertiaryLabel}</div>
                       <div className="text-sm font-mono font-semibold tabular-nums text-sky-300">
                         {hud.tertiaryValue}
@@ -535,11 +560,11 @@ export default function App() {
                 )}
               </div>
 
-              <div className="pointer-events-auto flex items-center gap-1.5">
+              <div className="pointer-events-auto flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setMuted(soundEngine.toggleMute())}
-                  className="p-2.5 rounded-xl bg-[#080c15]/90 border border-white/15 text-slate-200 hover:bg-white/15"
+                  className="p-2 sm:p-2.5 rounded-xl bg-[#080c15]/90 border border-white/15 text-slate-200 hover:bg-white/15"
                   aria-label={muted ? 'Unmute sound' : 'Mute sound'}
                 >
                   {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -550,38 +575,20 @@ export default function App() {
                     soundEngine.playClick();
                     setPlayPhase((p) => (p === 'PLAYING' ? 'PAUSED' : 'PLAYING'));
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-[#080c15]/90 border border-white/15 text-white hover:bg-white/15 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-xs font-semibold rounded-xl bg-[#080c15]/90 border border-white/15 text-white hover:bg-white/15 whitespace-nowrap"
                 >
                   <Pause className="w-3.5 h-3.5" />
-                  Pause
+                  <span className="hidden sm:inline">Pause</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Slim World Health / Meter Bar under top-left HUD */}
-          {typeof hud.healthPct === 'number' && playPhase === 'PLAYING' && (
-            <div className="pointer-events-none fixed left-5 top-[88px] z-20 w-64">
-              <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
-                <span>{hud.healthText}</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full transition-all duration-150"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, hud.healthPct))}%`,
-                    backgroundColor: activeExperience.themeAccentHex || activeWorld.accentHex,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
           {/* QUEST BRIEFING INTRO OVERLAY */}
           {playPhase === 'INTRO' && (
-            <div className="fixed inset-0 z-30 bg-[#050810]/88 flex items-center justify-center p-6">
-              <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#0b101d] overflow-hidden shadow-2xl">
-                <div className="relative h-44 overflow-hidden">
+            <div className="fixed inset-0 z-30 bg-[#050810]/88 flex items-center justify-center p-3 sm:p-6">
+              <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#0b101d] shadow-2xl">
+                <div className="relative h-32 sm:h-44 overflow-hidden">
                   <WorldArtArtwork world={activeWorld} />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0b101d] via-[#0b101d]/40 to-transparent" />
                   <div className="absolute bottom-4 left-6 right-6">

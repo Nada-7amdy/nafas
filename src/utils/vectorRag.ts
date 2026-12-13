@@ -86,7 +86,7 @@ export const SYNTHETIC_CASE_CORPUS: SyntheticClinicalCase[] = [
 ];
 
 // 10-dimensional lexical concept-frequency vector (bilingual EN + AR) used ONLY as an
-// honest offline fallback on static GitHub Pages when Gemini text-embedding-004 is unreachable.
+// honest offline fallback on static GitHub Pages when Gemini gemini-embedding-001 is unreachable.
 const CONCEPT_DIMENSIONS: { name: string; terms: string[] }[] = [
   {
     name: 'workplace & evaluation',
@@ -201,7 +201,12 @@ export function retrieveSimilarCasesOfflineCosine(queryText: string, topK = 3): 
       pattern: c.pattern,
       whatHelped: c.whatHelped,
       recommendedQuest: c.recommendedQuest,
-      sharedConcepts: shared.length > 0 ? shared : queryVec.activeConcepts.slice(0, 2),
+      sharedConcepts:
+        cos < 0.2
+          ? ['low lexical overlap (cos < 0.20)']
+          : shared.length > 0
+            ? shared
+            : queryVec.activeConcepts.slice(0, 2),
     };
   });
 

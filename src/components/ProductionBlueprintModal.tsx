@@ -29,10 +29,10 @@ export const ProductionBlueprintModal: React.FC<ProductionBlueprintModalProps> =
       <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-white/10 bg-[#080c15]">
         <div>
           <h2 className="text-lg font-display font-bold text-white tracking-tight">
-            Director & Engineering Blueprint
+            Track 2 Agentic System Blueprint & Safety Evaluation
           </h2>
           <p className="text-xs text-slate-400">
-            Deliverables 1–7 · Creative Concept, 90s Screenplay, Storyboard, Prompts, Architecture & Ethics
+            Multi-Agent Architecture · Gemini Function Calling · 56-Case AR/EN Safety Benchmark · Opt-In Privacy
           </p>
         </div>
         <button

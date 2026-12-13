@@ -173,10 +173,48 @@ export const SpaceWorldGame: React.FC<ActiveGameProps> = ({
       justPressed.clear();
     };
 
+    let pointerActive = false;
+    let pointerDx = 0;
+    let pointerDy = 0;
+
+    const updatePointerVector = (clientX: number, clientY: number) => {
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.5;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 12) {
+        pointerDx = dx / dist;
+        pointerDy = dy / dist;
+      } else {
+        pointerDx = 0;
+        pointerDy = -1;
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerActive = true;
+      updatePointerVector(e.clientX, e.clientY);
+      justPressed.add(' ');
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pointerActive) return;
+      updatePointerVector(e.clientX, e.clientY);
+    };
+    const onPointerUp = () => {
+      pointerActive = false;
+      pointerDx = 0;
+      pointerDy = 0;
+    };
+
     window.addEventListener('resize', resize);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
 
     const tick = (now: number) => {
       const rawDt = (now - lastTime) / 1000;
@@ -189,8 +227,8 @@ export const SpaceWorldGame: React.FC<ActiveGameProps> = ({
         ship.invuln = Math.max(0, ship.invuln - dt);
         shake = Math.max(0, shake - dt * 28);
 
-        let ax = 0;
-        let ay = 0;
+        let ax = pointerActive ? pointerDx : 0;
+        let ay = pointerActive ? pointerDy : 0;
         if (held.has('w') || held.has('arrowup')) ay -= 1;
         if (held.has('s') || held.has('arrowdown')) ay += 1;
         if (held.has('a') || held.has('arrowleft')) ax -= 1;
@@ -472,14 +510,33 @@ export const SpaceWorldGame: React.FC<ActiveGameProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     };
   }, [experience.heroName, onFinish, onHudUpdate]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="block w-full h-full select-none touch-none"
-      aria-label="Astral Drift Space Exploration Canvas"
-    />
+    <div className="relative w-full h-full">
+      <canvas
+        ref={canvasRef}
+        className="block w-full h-full select-none touch-none"
+        aria-label="Astral Drift Space Exploration Canvas"
+      />
+      <div className="md:hidden pointer-events-auto absolute bottom-5 right-5 flex items-center gap-2">
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+            setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })), 80);
+          }}
+          className="px-4 py-2.5 rounded-xl bg-sky-500/25 border border-sky-400/50 text-xs font-semibold text-sky-100 active:bg-sky-500/40"
+        >
+          Scan Pulse
+        </button>
+      </div>
+    </div>
   );
 };

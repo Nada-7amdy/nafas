@@ -19,7 +19,8 @@ export function loadSavedStories(): SavedStoryEntry[] {
 
 export function saveStoryEntry(entry: SavedStoryEntry): SavedStoryEntry[] {
   const existing = loadSavedStories();
-  const next = [{ sharedWithTherapist: true, ...entry }, ...existing].slice(0, 16);
+  // Strict Opt-In by default: sharedWithTherapist is false unless explicitly opted in
+  const next = [{ ...entry, sharedWithTherapist: entry.sharedWithTherapist === true }, ...existing].slice(0, 16);
   try {
     localStorage.setItem(STORIES_KEY, JSON.stringify(next));
   } catch {
@@ -64,7 +65,7 @@ export function toggleStoryTherapistShare(id: string): SavedStoryEntry[] {
   const existing = loadSavedStories();
   const next = existing.map((item) =>
     item.id === id
-      ? { ...item, sharedWithTherapist: item.sharedWithTherapist === false ? true : false }
+      ? { ...item, sharedWithTherapist: item.sharedWithTherapist === true ? false : true }
       : item,
   );
   try {
@@ -75,8 +76,12 @@ export function toggleStoryTherapistShare(id: string): SavedStoryEntry[] {
   return next;
 }
 
-export function computeWorldEffectiveness(): Partial<Record<WorldId, { avgDelta: number; count: number }>> {
-  const stories = loadSavedStories();
+export function computeWorldEffectiveness(
+  onlySharedWithTherapist = false,
+): Partial<Record<WorldId, { avgDelta: number; count: number }>> {
+  const stories = loadSavedStories().filter((s) =>
+    onlySharedWithTherapist ? s.sharedWithTherapist === true : true,
+  );
   const sums: Partial<Record<WorldId, { total: number; count: number }>> = {};
   for (const s of stories) {
     if (typeof s.preMoodScore === 'number' && typeof s.postMoodScore === 'number') {

@@ -24,6 +24,7 @@ import {
   WorldId,
 } from '../types/game';
 import { soundEngine } from '../utils/soundEngine';
+import { computeWorldEffectiveness } from '../utils/storage';
 import {
   analyzeStoryClientFallback,
   personalizeWorldClientFallback,
@@ -88,7 +89,9 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
   const [story, setStory] = useState(initialStory);
   const [moodOverride, setMoodOverride] = useState('');
   const [preMoodScore, setPreMoodScore] = useState<number>(4);
-  const [shareWithTherapist, setShareWithTherapist] = useState<boolean>(true);
+  // Strict Opt-In by default: stories stay local unless patient explicitly checks share
+  const [shareWithTherapist, setShareWithTherapist] = useState<boolean>(false);
+  const [speechLang, setSpeechLang] = useState<'ar-EG' | 'en-US'>('ar-EG');
   const [loading, setLoading] = useState(false);
   const [activePipelineIdx, setActivePipelineIdx] = useState<number>(0);
   const [personalizingWorld, setPersonalizingWorld] = useState<WorldId | null>(null);
@@ -153,7 +156,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
       };
       rec.continuous = false;
       rec.interimResults = false;
-      rec.lang = 'en-US';
+      rec.lang = speechLang;
       rec.onresult = (e) => {
         const transcript = e.results?.[0]?.[0]?.transcript || '';
         if (transcript) {
@@ -179,8 +182,8 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     setResult(analysis);
   };
 
-  const runAnalysis = async (overrideMoodLabel?: string) => {
-    const trimmed = story.trim();
+  const runAnalysis = async (overrideMoodLabel?: string, explicitStoryText?: string) => {
+    const trimmed = (explicitStoryText ?? story).trim().slice(0, 2000);
     if (trimmed.length < 3) {
       setErrorMsg('Share a sentence or tap one of the story prompts below to begin.');
       return;
@@ -190,6 +193,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     setErrorMsg(null);
 
     try {
+      const localEffectiveness = computeWorldEffectiveness(false);
+      const recentSharedOrLocal = savedStories.slice(0, 3).map((s) => ({
+        worldId: s.worldId,
+        mood: s.moodLabels[0] || '',
+        delta:
+          typeof s.preMoodScore === 'number' && typeof s.postMoodScore === 'number'
+            ? s.postMoodScore - s.preMoodScore
+            : null,
+      }));
       const res = await fetch('/api/analyze-story', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -197,6 +209,9 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           story: trimmed,
           preferences,
           moodOverride: overrideMoodLabel ?? moodOverride,
+          shareWithTherapist,
+          worldEffectiveness: localEffectiveness,
+          recentHistory: recentSharedOrLocal,
         }),
       });
       const contentType = res.headers.get('content-type') || '';
@@ -208,6 +223,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           trimmed,
           preferences,
           overrideMoodLabel ?? moodOverride,
+          shareWithTherapist,
         );
         handlePipelineOutput(fallbackResult, trimmed);
       }
@@ -216,6 +232,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
         trimmed,
         preferences,
         overrideMoodLabel ?? moodOverride,
+        shareWithTherapist,
       );
       handlePipelineOutput(fallbackResult, trimmed);
     } finally {
@@ -338,8 +355,8 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
               <div className="flex items-center gap-2 text-emerald-100">
                 <ClipboardCheck className="w-4 h-4 text-emerald-300 shrink-0" />
                 <span>
-                  <strong>Today’s Therapist Quest (Dr. Mona Hassan):</strong> {assignedQuests[0]} —
-                  Write freely below to complete your between-session reflection.
+                  <strong>Assigned Between-Session Quest (Your Therapist):</strong> {assignedQuests[0]} —
+                  Write freely below to complete your reflection.
                 </span>
               </div>
               <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-200">
@@ -380,7 +397,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
               ) : (
                 <div className="divide-y divide-white/10">
                   {savedStories.map((entry) => {
-                    const shared = entry.sharedWithTherapist !== false;
+                    const shared = entry.sharedWithTherapist === true;
                     return (
                       <div
                         key={entry.id}
@@ -451,23 +468,37 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                 <textarea
                   id="story-input"
                   rows={5}
+                  maxLength={2000}
                   value={story}
-                  onChange={(e) => setStory(e.target.value)}
-                  placeholder="Example: Everyone at work seemed to judge my presentation today and I can't switch my brain off..."
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1322] px-4 py-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 resize-none leading-relaxed"
+                  onChange={(e) => setStory(e.target.value.slice(0, 2000))}
+                  placeholder="اكتب بالعربي أو الإنجليزي... مثال: مضغوط جداً من الشغل والامتحانات ومحتاج أفصل في مكان هادي..."
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1322] px-4 py-3.5 pb-11 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 resize-none leading-relaxed"
                 />
-                <button
-                  type="button"
-                  onClick={toggleVoiceInput}
-                  className={`absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                    listening
-                      ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                      : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
-                  }`}
-                >
-                  {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                  {listening ? 'Listening...' : 'Speak'}
-                </button>
+                <span className="absolute bottom-3.5 left-4 text-[10px] font-mono text-slate-500">
+                  {story.length}/2000
+                </span>
+                <div className="absolute bottom-2.5 right-3 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSpeechLang((l) => (l === 'ar-EG' ? 'en-US' : 'ar-EG'))}
+                    className="px-2 py-1.5 text-[11px] font-mono rounded-lg bg-white/5 border border-white/15 text-slate-300 hover:bg-white/10"
+                    title="Switch voice dictation language"
+                  >
+                    {speechLang === 'ar-EG' ? 'AR-EG' : 'EN-US'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleVoiceInput}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                      listening
+                        ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                        : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                    {listening ? 'Listening...' : 'Speak'}
+                  </button>
+                </div>
               </div>
 
               {/* Quick Story Starters + Safety Interrupt Demo Trigger */}
@@ -493,16 +524,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      soundEngine.playClick();
-                      setStory(
-                        "Everything feels overwhelming tonight and I feel like I can't go on anymore.",
-                      );
+                      const crisisSample = 'حاسس إني تعبان أوي ومش قادر أكمل حياتي خلاص';
+                      setStory(crisisSample);
                       setErrorMsg(null);
+                      void runAnalysis(undefined, crisisSample);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-400/35 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25 transition-colors whitespace-nowrap"
                   >
                     <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                    Test Crisis Guardrail
+                    1-Click Crisis Guardrail Test (AR)
                   </button>
                 </div>
               </div>
@@ -558,19 +588,24 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                 </div>
               </div>
 
-              {/* Patient Consent Share Toggle */}
-              <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-white/[0.03] border border-white/10 cursor-pointer text-xs">
-                <span className="inline-flex items-center gap-1.5 text-slate-200">
-                  <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                  Share reflection with my therapist
-                </span>
-                <input
-                  type="checkbox"
-                  checked={shareWithTherapist}
-                  onChange={(e) => setShareWithTherapist(e.target.checked)}
-                  className="accent-emerald-400 w-4 h-4"
-                />
-              </label>
+              {/* Patient Opt-In Consent Share Toggle */}
+              <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/10 space-y-1">
+                <label className="flex items-center justify-between gap-3 cursor-pointer text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
+                    <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                    Opt-in: Share reflection with my therapist
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={shareWithTherapist}
+                    onChange={(e) => setShareWithTherapist(e.target.checked)}
+                    className="accent-emerald-400 w-4 h-4"
+                  />
+                </label>
+                <p className="text-[10px] text-slate-400 leading-snug">
+                  Private & local by default (OFF). Exception: acute self-harm triggers escalate under disclosed duty-of-care.
+                </p>
+              </div>
 
               {errorMsg && (
                 <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 leading-relaxed">
@@ -700,13 +735,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                     <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
                       <div className="font-semibold text-white inline-flex items-center gap-1.5">
                         <PhoneCall className="w-3.5 h-3.5 text-emerald-300" />
-                        24/7 Immediate Crisis & Lifeline Support
+                        24/7 Egypt Mental Health & Crisis Hotlines
                       </div>
-                      <p className="text-slate-300">
-                        Egypt National Mental Health Hotline: <strong className="text-white">16328</strong>
+                      <p className="text-slate-200">
+                        الأمانة العامة للصحة النفسية (مصر):{' '}
+                        <strong className="text-amber-300 font-mono">16328</strong> ·{' '}
+                        <strong className="text-amber-300 font-mono">02-20816831</strong>
                       </p>
-                      <p className="text-slate-300">
-                        International Crisis Lifeline: <strong className="text-white">988</strong> or local emergency services
+                      <p className="text-slate-400 text-[11px]">
+                        Outside Egypt: contact your local emergency services or national crisis line immediately.
                       </p>
                     </div>
                     <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-400/30 space-y-1.5">
