@@ -2,7 +2,8 @@
 
 > **“Between-session support that feels like play.”**  
 > Built by **Team Technova Girls** (Arab Open University — Egypt) for **AI Summit 2026 Hackathon** · **Track 2: Agentic AI & Autonomous Intelligent Systems**.  
-> **Live Interactive Demo:** [https://nada-7amdy.github.io/nafas/](https://nada-7amdy.github.io/nafas/)
+> **Live Full-Stack Cloud Demo (Render + Live Gemini API):** [https://nafas-agentic-support.onrender.com](https://nafas-agentic-support.onrender.com)  
+> **GitHub Pages Mirror (Connected to Render API + Offline Fallback):** [https://nada-7amdy.github.io/nafas/](https://nada-7amdy.github.io/nafas/)
 
 ---
 

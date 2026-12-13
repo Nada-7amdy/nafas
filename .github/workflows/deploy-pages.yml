@@ -28,6 +28,7 @@ jobs:
       - name: Build static web demo
         env:
           VITE_BASE_PATH: /nafas/
+          VITE_API_BASE_URL: https://nafas-agentic-support.onrender.com
         run: |
           npm run build
           cp dist/index.html dist/404.html
