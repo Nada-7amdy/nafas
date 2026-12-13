@@ -280,7 +280,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
       if (res.ok && ct.includes('application/json')) {
         const data = (await res.json()) as LiveClinicalAnalysis;
         setClinicalAnalysis(data);
-        setToast('Clinician Copilot updated via live Gemini API + gemini-embedding-001.');
+        setToast('Clinician Copilot updated via live Gemini API + gemini-embedding-2.');
         setTimeout(() => setToast(null), 3500);
         setRunningCopilot(false);
         return;
@@ -674,7 +674,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
               </span>
               <span className="font-mono text-emerald-300">
                 {clinicalAnalysis.engineMode === 'gemini-api-rag'
-                  ? 'Live Gemini SOAP + gemini-embedding-001'
+                  ? 'Live Gemini SOAP + gemini-embedding-2'
                   : 'Offline Template + 10-D Lexical Cosine'}
               </span>
             </div>

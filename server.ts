@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { Content, FunctionDeclaration, GoogleGenAI, Part, Type } from '@google/genai';
+import { Content, FunctionDeclaration, GoogleGenAI, Part, ThinkingLevel, Type } from '@google/genai';
 import { evaluateSafetyGuardrail } from './src/utils/safetyGuardrail';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -12,11 +12,10 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
-const PRIMARY_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-// Avoid deprecated gemini-2.0-flash (retired June 2026); allow overriding with gemini-3.6-flash or current key model
-const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
-// Replaces deprecated text-embedding-004 (shut down Jan 2026)
-const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+const PRIMARY_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
+// Active 3072-D Gemini embedding model (~460ms latency)
+const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2';
 const CLINICAL_API_TOKEN = process.env.CLINICAL_API_TOKEN || '';
 const STATE_FILE = path.resolve(__dirname, '.clinical_state.json');
 
@@ -125,13 +124,28 @@ async function generateWithFallback(
   ai: GoogleGenAI,
   params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>,
 ) {
+  const mergedConfig = {
+    thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    ...params.config,
+  };
   try {
-    return await ai.models.generateContent({ model: PRIMARY_MODEL, ...params });
+    return await ai.models.generateContent({
+      model: PRIMARY_MODEL,
+      ...params,
+      config: mergedConfig,
+    });
   } catch (err: unknown) {
     const status = (err as { status?: number })?.status;
     const msg = String((err as { message?: string })?.message || '');
-    if (PRIMARY_MODEL !== FALLBACK_MODEL && (status === 404 || msg.includes('not found') || msg.includes('not supported'))) {
-      return await ai.models.generateContent({ model: FALLBACK_MODEL, ...params });
+    if (
+      PRIMARY_MODEL !== FALLBACK_MODEL &&
+      (status === 404 || status === 503 || msg.includes('not found') || msg.includes('not supported'))
+    ) {
+      return await ai.models.generateContent({
+        model: FALLBACK_MODEL,
+        ...params,
+        config: mergedConfig,
+      });
     }
     throw err;
   }

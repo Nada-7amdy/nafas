@@ -61,7 +61,7 @@ Traditional therapy takes place for **1 hour per week** — leaving the remainin
    Combines affective cues with **closed-loop adaptive policy weights** (from measured pre/post-play mood deltas) to select 1 of **8 touch- & keyboard-playable worlds** and generate 3 custom missions in the user's language (Arabic or English).
 4. **Agent 4 — Strict Opt-In Consent Gate & Clinician Copilot (`/api/clinical-copilot` & `src/utils/vectorRag.ts`):**  
    - **Strict Opt-In Privacy:** Sharing is **OFF by default** (`sharedWithTherapist = false`). Private sessions never leak into clinician feeds or aggregate mood-delta tables.
-   - **Full-Stack Server Mode:** Uses **Google Gemini `gemini-embedding-001`** dense embeddings + exact Cosine Similarity ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) over a 6-case synthetic benchmark corpus, live Gemini SOAP Note synthesis (reflecting active/resolved safety alerts), `<user_story>` prompt-injection delimiters, and per-IP rate limiting.
+   - **Full-Stack Server Mode:** Uses **Google Gemini `gemini-embedding-2`** (3072-D dense embeddings) + exact Cosine Similarity ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) over a 6-case synthetic benchmark corpus, live Gemini (`gemini-3.5-flash-lite`) SOAP Note synthesis (reflecting active/resolved safety alerts), `<user_story>` prompt-injection delimiters, and per-IP rate limiting.
    - **Static GitHub Pages Mode:** Transparently switches to a deterministic clinical template + 10-D interpretable lexical concept-vector Cosine Similarity and browser `localStorage`.
 
 ```text

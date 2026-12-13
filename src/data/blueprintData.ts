@@ -34,7 +34,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
   │
   ├─► [Layer 1: Normalized AR/EN Guardrail] ──(Match)──► INTERRUPT + 16328/02-20816831 + Clinician Alert
   │
-  ├─► [Call 1: Gemini Function-Calling Agent (gemini-2.5-flash / configurable GEMINI_MODEL)]
+  ├─► [Call 1: Gemini Function-Calling Agent (gemini-3.5-flash-lite · ThinkingLevel.LOW)]
   │      Tools: escalate_to_therapist() | get_mood_history() | get_world_effectiveness()
   │      └──(If escalate_to_therapist called)──► INTERRUPT + Clinician Alert
   │
@@ -43,7 +43,7 @@ export const BLUEPRINT_DELIVERABLES: BlueprintDeliverable[] = [
   │
   └─► [Step 4: Strict Opt-In Consent Gate]
          ├── optIn = false (DEFAULT) → Stays strictly local on device; zero private delta leakage
-         └── optIn = true            → Syncs to Clinician Copilot (/api/clinical-copilot + gemini-embedding-001)`,
+         └── optIn = true            → Syncs to Clinician Copilot (/api/clinical-copilot + gemini-embedding-2)`,
       },
       {
         heading: 'Full-Stack Server vs. Static GitHub Pages Fallback',
