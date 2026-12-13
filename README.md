@@ -1,7 +1,7 @@
 # Nafas (نَفَس) — AI-Powered Gamified Therapy-Support Platform
 
 > **“Therapy that feels like play.”**  
-> Built by **Team Technova Girls** (Arab Open University — Egypt) for **AI Summit 2026 Hackathon** · **Track 1: AI-Driven Game Development & Immersive Interactive Experiences**.  
+> Built by **Team Technova Girls** (Arab Open University — Egypt) for **AI Summit 2026 Hackathon** · **Track 2: Agentic AI & Autonomous Intelligent Systems**.  
 > **Live Interactive Demo:** [https://nada-7amdy.github.io/nafas/](https://nada-7amdy.github.io/nafas/)
 
 ---
