@@ -1,5 +1,21 @@
-import React, { useRef, useState } from 'react';
-import { ArrowRight, Mic, MicOff, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  ClipboardCheck,
+  Lock,
+  Mic,
+  MicOff,
+  PhoneCall,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Stethoscope,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { MOOD_OPTIONS, SAMPLE_STORY_STARTERS, WORLDS } from '../data/worlds';
 import {
   PersonalizedExperience,
@@ -10,6 +26,7 @@ import {
 import { soundEngine } from '../utils/soundEngine';
 import {
   analyzeStoryClientFallback,
+  buildAgentTraceForResult,
   personalizeWorldClientFallback,
 } from '../utils/demoAiFallback';
 import { WorldArtArtwork } from './WorldArtCard';
@@ -18,14 +35,21 @@ interface StoryStudioModalProps {
   initialStory: string;
   savedStories: SavedStoryEntry[];
   preferences: string[];
+  assignedQuests?: string[];
   onSavePreferences: (prefs: string[]) => void;
   onDeleteStory: (id: string) => void;
   onClearStories: () => void;
+  onToggleStoryShare?: (id: string) => void;
+  onSafetyAlertTriggered?: (excerpt: string) => void;
+  onOpenTherapistDashboard?: () => void;
   onLaunchWorld: (
     worldId: WorldId,
     experience: PersonalizedExperience,
     storyText: string,
     moodLabels: string[],
+    preMoodScore?: number,
+    sharedWithTherapist?: boolean,
+    interventionStrategy?: string,
   ) => void;
   onOpenWorldSelect: () => void;
   onClose: () => void;
@@ -40,20 +64,34 @@ const PREF_CHOICES = [
   'Sports & Speed',
 ];
 
+const PIPELINE_STEPS = [
+  '1. Safety & Triage Guardrail Agent (Crisis Screen)',
+  '2. Affective Perception & Episodic Memory Agent',
+  '3. Therapeutic Intervention & World Planner Agent',
+  '4. Clinician Telemetry & Consent Sync Agent',
+];
+
 export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
   initialStory,
   savedStories,
   preferences,
+  assignedQuests = ['Brain-Dump Writing (5 min)'],
   onSavePreferences,
   onDeleteStory,
   onClearStories,
+  onToggleStoryShare,
+  onSafetyAlertTriggered,
+  onOpenTherapistDashboard,
   onLaunchWorld,
   onOpenWorldSelect,
   onClose,
 }) => {
   const [story, setStory] = useState(initialStory);
   const [moodOverride, setMoodOverride] = useState('');
+  const [preMoodScore, setPreMoodScore] = useState<number>(4);
+  const [shareWithTherapist, setShareWithTherapist] = useState<boolean>(true);
   const [loading, setLoading] = useState(false);
+  const [activePipelineIdx, setActivePipelineIdx] = useState<number>(0);
   const [personalizingWorld, setPersonalizingWorld] = useState<WorldId | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<StoryAnalysisResult | null>(null);
@@ -61,6 +99,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
   const [showPrivacyLog, setShowPrivacyLog] = useState(false);
 
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    if (!loading) return;
+    setActivePipelineIdx(0);
+    const interval = setInterval(() => {
+      setActivePipelineIdx((i) => (i < 3 ? i + 1 : i));
+    }, 180);
+    return () => clearInterval(interval);
+  }, [loading]);
 
   const togglePreference = (pref: string) => {
     soundEngine.playClick();
@@ -78,11 +125,19 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     }
 
     const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => unknown;
+          webkitSpeechRecognition?: new () => unknown;
+        }
+      ).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+        .webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setErrorMsg('Voice dictation is not supported in this browser. You can type your story directly.');
+      setErrorMsg(
+        'Voice dictation is not supported in this browser. You can type your story directly.',
+      );
       return;
     }
 
@@ -118,6 +173,23 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     }
   };
 
+  const handlePipelineOutput = (analysis: StoryAnalysisResult, rawStory: string) => {
+    if (!analysis.agentTrace || analysis.agentTrace.length === 0) {
+      analysis.agentTrace = buildAgentTraceForResult(
+        rawStory,
+        analysis.recommendedWorldId,
+        analysis.detectedMoods[0]?.label || 'Reflective',
+        analysis.interventionStrategy || 'Behavioral Activation & Flow',
+        analysis.memoryInsight || 'Session context evaluated.',
+        '',
+      );
+    }
+    if (analysis.crisisInterrupted) {
+      onSafetyAlertTriggered?.(rawStory);
+    }
+    setResult(analysis);
+  };
+
   const runAnalysis = async (overrideMoodLabel?: string) => {
     const trimmed = story.trim();
     if (trimmed.length < 3) {
@@ -140,16 +212,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
       });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
-        const data = await res.json();
-        setResult(data as StoryAnalysisResult);
+        const data = (await res.json()) as StoryAnalysisResult;
+        handlePipelineOutput(data, trimmed);
       } else {
-        // Graceful client-side Agentic fallback (e.g. on static GitHub Pages demo)
         const fallbackResult = await analyzeStoryClientFallback(
           trimmed,
           preferences,
           overrideMoodLabel ?? moodOverride,
         );
-        setResult(fallbackResult);
+        handlePipelineOutput(fallbackResult, trimmed);
       }
     } catch {
       const fallbackResult = await analyzeStoryClientFallback(
@@ -157,7 +228,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
         preferences,
         overrideMoodLabel ?? moodOverride,
       );
-      setResult(fallbackResult);
+      handlePipelineOutput(fallbackResult, trimmed);
     } finally {
       setLoading(false);
     }
@@ -167,7 +238,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     soundEngine.playTransition();
     const moodLabels = result?.detectedMoods.map((m) => m.label) ?? [];
     if (!story.trim()) {
-      onLaunchWorld(worldId, WORLDS[worldId].defaultExperience, '', moodLabels);
+      onLaunchWorld(
+        worldId,
+        WORLDS[worldId].defaultExperience,
+        '',
+        moodLabels,
+        preMoodScore,
+        shareWithTherapist,
+        result?.interventionStrategy,
+      );
       return;
     }
     setPersonalizingWorld(worldId);
@@ -184,7 +263,15 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const exp = (await res.json()) as PersonalizedExperience;
-        onLaunchWorld(worldId, exp, story.trim(), moodLabels);
+        onLaunchWorld(
+          worldId,
+          exp,
+          story.trim(),
+          moodLabels,
+          preMoodScore,
+          shareWithTherapist,
+          result?.interventionStrategy,
+        );
         return;
       }
     } catch {
@@ -197,19 +284,32 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
       story.trim(),
       moodOverride || moodLabels[0] || '',
     );
-    onLaunchWorld(worldId, fallbackExp, story.trim(), moodLabels);
+    onLaunchWorld(
+      worldId,
+      fallbackExp,
+      story.trim(),
+      moodLabels,
+      preMoodScore,
+      shareWithTherapist,
+      result?.interventionStrategy,
+    );
   };
 
   return (
     <div className="fixed inset-0 z-40 bg-[#070a12]/96 flex flex-col overflow-hidden">
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-white/10 bg-[#090d17]">
+      <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-white/10 bg-[#090d17]">
         <div>
-          <h2 className="text-lg font-display font-bold text-white tracking-tight">
-            Story Studio
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-display font-bold text-white tracking-tight">
+              Agentic Story & Mood Studio
+            </h2>
+            <span className="px-2 py-0.5 text-[10px] font-mono uppercase rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
+              4-Agent Pipeline
+            </span>
+          </div>
           <p className="text-xs text-slate-400">
-            Share your day · AI crafts an approximate mood reflection & personalized playable world
+            Autonomous Safety Triage · Episodic Mood Memory · Therapeutic World Actuation · Clinician Sync
           </p>
         </div>
 
@@ -220,14 +320,14 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-white/12 text-slate-300 hover:bg-white/10 whitespace-nowrap"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            Privacy & History ({savedStories.length})
+            Consent & Memory ({savedStories.length})
           </button>
           <button
             type="button"
             onClick={onOpenWorldSelect}
             className="px-3.5 py-2 text-xs font-medium rounded-lg border border-white/15 text-slate-200 hover:bg-white/10 whitespace-nowrap"
           >
-            Skip Mood Check
+            Skip to Worlds
           </button>
           <button
             type="button"
@@ -241,16 +341,34 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
       </div>
 
       {/* Main Workspace */}
-      <div className="flex-1 overflow-y-auto px-6 py-8">
-        <div className="max-w-5xl mx-auto space-y-8">
-          {/* Privacy & Local Story History Panel (toggleable) */}
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="max-w-5xl mx-auto space-y-6">
+          {/* Active Doctor-Assigned Quest Banner */}
+          {assignedQuests.length > 0 && (
+            <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-emerald-100">
+                <ClipboardCheck className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>
+                  <strong>Today’s Therapist Quest (Dr. Mona Hassan):</strong> {assignedQuests[0]} —
+                  Write freely below to complete your between-session reflection.
+                </span>
+              </div>
+              <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-200">
+                Synced from Clinician View
+              </span>
+            </div>
+          )}
+
+          {/* Privacy & Episodic Memory Panel (toggleable) */}
           {showPrivacyLog && (
             <div className="rounded-xl border border-emerald-400/20 bg-[#0c1518] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">Privacy & Story Controls</h3>
+                  <h3 className="text-sm font-semibold text-white">
+                    Episodic Session Memory & Patient Consent Controls
+                  </h3>
                   <p className="text-xs text-slate-300 mt-0.5">
-                    Your stories are saved only in your browser and never used for clinical profiling or gender stereotyping. Delete any entry anytime.
+                    Toggle whether each entry is shared with your therapist, or delete any entry permanently. Past pre/post mood deltas help the Planner Agent learn what helps you most.
                   </p>
                 </div>
                 {savedStories.length > 0 && (
@@ -263,52 +381,80 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-400/30 text-rose-200 hover:bg-rose-500/15 whitespace-nowrap"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Delete All Stories
+                    Delete All Memory
                   </button>
                 )}
               </div>
 
               {savedStories.length === 0 ? (
-                <p className="text-xs text-slate-400">No stories saved yet.</p>
+                <p className="text-xs text-slate-400">No episodic check-ins recorded yet.</p>
               ) : (
                 <div className="divide-y divide-white/10">
-                  {savedStories.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="py-2.5 flex items-center justify-between gap-4 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-slate-100 font-medium truncate">
-                          {entry.gameTitle} · {WORLDS[entry.worldId].name}
+                  {savedStories.map((entry) => {
+                    const shared = entry.sharedWithTherapist !== false;
+                    return (
+                      <div
+                        key={entry.id}
+                        className="py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-slate-100 font-medium truncate flex items-center gap-2">
+                            <span>
+                              {entry.gameTitle} · {WORLDS[entry.worldId].name}
+                            </span>
+                            {typeof entry.preMoodScore === 'number' &&
+                              typeof entry.postMoodScore === 'number' && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-400/15 text-emerald-300 font-mono text-[10px]">
+                                  Mood {entry.preMoodScore}→{entry.postMoodScore} (
+                                  {entry.postMoodScore - entry.preMoodScore >= 0 ? '+' : ''}
+                                  {entry.postMoodScore - entry.preMoodScore})
+                                </span>
+                              )}
+                          </div>
+                          <div className="text-slate-400 truncate mt-0.5">
+                            “{entry.storySnippet}”
+                          </div>
                         </div>
-                        <div className="text-slate-400 truncate mt-0.5">
-                          “{entry.storySnippet}”
+                        <div className="flex items-center gap-2 shrink-0">
+                          {onToggleStoryShare && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleStoryShare(entry.id)}
+                              className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
+                                shared
+                                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                                  : 'bg-white/5 border-white/10 text-slate-400'
+                              }`}
+                            >
+                              {shared ? 'Shared w/ Dr.' : 'Private Only'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteStory(entry.id)}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-white/5"
+                            aria-label="Delete this story"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteStory(entry.id)}
-                        className="shrink-0 p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-white/5"
-                        aria-label="Delete this story"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           )}
 
           {/* Story Composer */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7 space-y-4">
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label htmlFor="story-input" className="block text-sm font-semibold text-white">
-                  What happened today, or what kind of world feels right?
+                  What happened today, or what is weighing on your mind?
                 </label>
                 <p className="text-xs text-slate-400">
-                  Write freely or use voice dictation. The AI creates a fictional hero, opening narrative, and custom missions inspired by your words.
+                  Write in English or Arabic (or dictate by voice). Our 4-Agent pipeline screens safety, checks episodic memory, and personalizes an interactive intervention.
                 </p>
               </div>
 
@@ -318,7 +464,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                   rows={5}
                   value={story}
                   onChange={(e) => setStory(e.target.value)}
-                  placeholder="Example: I had a frustrating afternoon where nothing went to plan, and I want an active challenge to blow off steam..."
+                  placeholder="Example: Everyone at work seemed to judge my presentation today and I can't switch my brain off..."
                   className="w-full rounded-xl border border-white/15 bg-[#0d1322] px-4 py-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 resize-none leading-relaxed"
                 />
                 <button
@@ -335,9 +481,11 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                 </button>
               </div>
 
-              {/* Quick Story Starters */}
+              {/* Quick Story Starters + Safety Interrupt Demo Trigger */}
               <div className="space-y-2">
-                <span className="block text-xs text-slate-400">Or try a realistic example story</span>
+                <span className="block text-xs text-slate-400">
+                  Quick test scenarios (including Autonomous Safety Interrupt)
+                </span>
                 <div className="flex flex-wrap gap-2">
                   {SAMPLE_STORY_STARTERS.map((starter) => (
                     <button
@@ -353,20 +501,54 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                       {starter.label}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setStory(
+                        "Everything feels overwhelming tonight and I feel like I can't go on anymore.",
+                      );
+                      setErrorMsg(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-400/35 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 transition-colors whitespace-nowrap"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                    Test Crisis Guardrail
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Preferences & Launch CTA */}
-            <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#0c111d] p-5 space-y-5">
-              <div className="space-y-2">
+            {/* Right Controls: Baseline Mood + Preferences + Consent + Run Agents */}
+            <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#0c111d] p-5 space-y-4">
+              {/* Pre-Game Baseline Mood Slider (for Closed-Loop Delta) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-200">
+                    Current mood baseline (before session)
+                  </span>
+                  <span className="font-mono font-bold text-amber-300">{preMoodScore} / 10</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={preMoodScore}
+                  onChange={(e) => setPreMoodScore(Number(e.target.value))}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-slate-500">
+                  <span>1 · Heavy / Tense</span>
+                  <span>10 · Calm / Grounded</span>
+                </div>
+              </div>
+
+              {/* Preferences */}
+              <div className="space-y-1.5 pt-1 border-t border-white/10">
                 <h3 className="text-xs font-semibold text-slate-200">
-                  Your play preferences (optional)
+                  Play preferences (optional)
                 </h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Two people feeling the exact same way may want completely different games. Pick what you enjoy.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
+                <div className="flex flex-wrap gap-1.5">
                   {PREF_CHOICES.map((pref) => {
                     const active = preferences.includes(pref);
                     return (
@@ -374,7 +556,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                         key={pref}
                         type="button"
                         onClick={() => togglePreference(pref)}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                        className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-amber-400 text-slate-950 border-amber-300'
                             : 'bg-white/[0.04] text-slate-300 border-white/10 hover:bg-white/10'
@@ -386,6 +568,20 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* Patient Consent Share Toggle */}
+              <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-white/[0.03] border border-white/10 cursor-pointer text-xs">
+                <span className="inline-flex items-center gap-1.5 text-slate-200">
+                  <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                  Share reflection with my therapist
+                </span>
+                <input
+                  type="checkbox"
+                  checked={shareWithTherapist}
+                  onChange={(e) => setShareWithTherapist(e.target.checked)}
+                  className="accent-emerald-400 w-4 h-4"
+                />
+              </label>
 
               {errorMsg && (
                 <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 leading-relaxed">
@@ -402,187 +598,331 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                 {loading ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    Crafting Your World...
+                    Running 4-Agent Pipeline...
                   </>
                 ) : (
                   <>
-                    Analyze Story & Create World
+                    Run Agentic Analysis & Forge World
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
 
+              {loading && (
+                <div className="space-y-1.5 pt-1">
+                  {PIPELINE_STEPS.map((stepLabel, idx) => (
+                    <div
+                      key={stepLabel}
+                      className={`text-[11px] font-mono flex items-center gap-2 ${
+                        idx <= activePipelineIdx ? 'text-amber-300' : 'text-slate-500'
+                      }`}
+                    >
+                      <span>{idx < activePipelineIdx ? '✓' : idx === activePipelineIdx ? '▶' : '·'}</span>
+                      <span>{stepLabel}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                Approximate reflection only—never a medical or psychological diagnosis. You can always adjust the mood or pick any of the 8 worlds freely.
+                Non-diagnostic support—the AI assists between sessions while your licensed therapist stays in control.
               </p>
             </div>
           </div>
 
-          {/* AI Mood Reflection & Personalized Recommendation Result */}
+          {/* MULTI-AGENT EXECUTION TRACE + OUTPUT */}
           {result && (
             <div className="pt-4 border-t border-white/10 space-y-6">
-              {/* Empathetic AI Response + Approximate Mood Signals + Mood Override */}
-              <div className="rounded-2xl border border-amber-400/25 bg-[#0e1424] p-6 space-y-4">
-                <p className="text-base md:text-lg font-medium text-white leading-relaxed">
-                  “{result.empathyResponse}”
-                </p>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
-                  <span className="text-slate-400">Approximate mood signals:</span>
-                  {result.detectedMoods.map((m, idx) => (
-                    <span key={m.id + idx}>
-                      <span className="text-amber-300 font-medium">{m.label}</span>
-                      {idx < result.detectedMoods.length - 1 && (
-                        <span className="text-slate-600 ml-3" aria-hidden="true">·</span>
-                      )}
-                    </span>
-                  ))}
-                  {result.detectedInterests.length > 0 && (
-                    <>
-                      <span className="text-slate-600" aria-hidden="true">/</span>
-                      <span className="text-slate-400">
-                        Noticed themes: {result.detectedInterests.join(', ')}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {/* User Mood Correction Control */}
-                <div className="pt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-slate-400 mr-1">Not quite right? Adjust mood:</span>
-                  {MOOD_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setMoodOverride(opt.label);
-                        runAnalysis(opt.label);
-                      }}
-                      className={`px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap ${
-                        moodOverride === opt.label
-                          ? 'bg-sky-400 text-slate-950 border-sky-300 font-semibold'
-                          : 'border-white/12 text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Primary Personalized World Card */}
-              {(() => {
-                const recWorld = WORLDS[result.recommendedWorldId];
-                const exp = result.personalizedExperience;
-                return (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 rounded-2xl border border-white/15 bg-[#0b101c] overflow-hidden">
-                    <div className="lg:col-span-5 relative min-h-[240px]">
-                      <WorldArtArtwork world={recWorld} />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#0b101c] via-transparent to-transparent" />
-                      <div className="absolute bottom-4 left-4 right-4 text-xs text-slate-200">
-                        Recommended World · {recWorld.name} ({recWorld.shortTag})
-                      </div>
+              {/* Live 4-Agent Execution Trace Card */}
+              {result.agentTrace && result.agentTrace.length > 0 && (
+                <div className="rounded-2xl border border-sky-400/25 bg-[#09101e] p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-sky-300 uppercase tracking-wider">
+                      <Bot className="w-4 h-4" />
+                      Multi-Agent Autonomous Execution Trace
                     </div>
+                    {result.interventionStrategy && (
+                      <span
+                        className={`px-2.5 py-0.5 text-[11px] font-mono rounded-full border ${
+                          result.crisisInterrupted
+                            ? 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                            : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                        }`}
+                      >
+                        Strategy: {result.interventionStrategy}
+                      </span>
+                    )}
+                  </div>
 
-                    <div className="lg:col-span-7 p-6 flex flex-col justify-between gap-5">
-                      <div className="space-y-3">
-                        <div className="text-xs text-amber-300 font-medium">
-                          Personalized For You · {exp.heroName} ({exp.heroRole})
-                        </div>
-                        <h3 className="text-2xl font-display font-bold text-white">
-                          {exp.gameTitle}
-                        </h3>
-                        <p className="text-sm text-slate-200 leading-relaxed">
-                          {exp.openingNarrative}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Why this suggestion: {result.recommendationReason}
-                        </p>
-
-                        <div className="pt-2 space-y-1.5">
-                          <div className="text-xs font-semibold text-slate-300">Your Custom Missions</div>
-                          {exp.missions.map((m, i) => (
-                            <div key={i} className="text-xs text-slate-300 flex items-start gap-2">
-                              <span className="font-mono text-amber-400 tabular-nums">0{i + 1}.</span>
-                              <span>{m}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {exp.safetyNote && (
-                          <p className="text-[11px] text-slate-400 pt-1">{exp.safetyNote}</p>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3 pt-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onLaunchWorld(
-                              recWorld.id,
-                              exp,
-                              story.trim(),
-                              result.detectedMoods.map((m) => m.label),
-                            )
-                          }
-                          className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap"
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {result.agentTrace.map((step) => {
+                      const isInterrupt = step.status === 'interrupted';
+                      return (
+                        <div
+                          key={step.agentId}
+                          className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                            isInterrupt
+                              ? 'bg-rose-500/15 border-rose-400/45'
+                              : 'bg-white/[0.03] border-white/10'
+                          }`}
                         >
-                          Enter {recWorld.name}
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onOpenWorldSelect}
-                          className="px-4 py-3 text-xs font-semibold rounded-xl border border-white/15 text-slate-200 hover:bg-white/10 whitespace-nowrap"
-                        >
-                          Choose Any of 8 Worlds
-                        </button>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold text-white truncate">
+                              {step.agentName}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                              {step.latencyMs}ms
+                            </span>
+                          </div>
+                          <div className="font-mono text-[10px] text-amber-300 truncate">
+                            {step.toolCalled}
+                          </div>
+                          <p className="text-[11px] text-slate-300 leading-relaxed">
+                            {step.decisionSummary}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* IF SAFETY AGENT INTERRUPTED: Render Compassionate Crisis Card & Block Game Launch */}
+              {result.crisisInterrupted ? (
+                <div className="rounded-2xl border-2 border-rose-400/50 bg-[#190b12] p-6 space-y-5">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300 shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-xs font-mono uppercase text-rose-300">
+                        Autonomous Safety Guardrail Interrupt · Gameplay Paused
                       </div>
+                      <h3 className="text-xl font-display font-bold text-white">
+                        You don’t have to carry this alone right now.
+                      </h3>
+                      <p className="text-sm text-rose-100/90 leading-relaxed">
+                        {result.empathyResponse}
+                      </p>
                     </div>
                   </div>
-                );
-              })()}
 
-              {/* Contrasting Alternative Recommendations */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-semibold text-slate-400">
-                  Or try a contrasting direction (tailored to your story)
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {result.alternativeWorldIds.map((altId) => {
-                    const altWorld = WORLDS[altId];
-                    const busy = personalizingWorld === altId;
-                    return (
-                      <div
-                        key={altId}
-                        className="rounded-xl border border-white/12 bg-[#0b101c] p-4 flex items-center justify-between gap-4"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 border border-white/10">
-                            <WorldArtArtwork world={altWorld} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-display font-bold text-white truncate">
-                              {altWorld.name}
-                            </div>
-                            <div className="text-xs text-slate-400 truncate">
-                              {altWorld.shortTag} · {altWorld.category}
-                            </div>
-                          </div>
-                        </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
+                      <div className="font-semibold text-white inline-flex items-center gap-1.5">
+                        <PhoneCall className="w-3.5 h-3.5 text-emerald-300" />
+                        24/7 Immediate Crisis & Lifeline Support
+                      </div>
+                      <p className="text-slate-300">
+                        Egypt National Mental Health Hotline: <strong className="text-white">16328</strong>
+                      </p>
+                      <p className="text-slate-300">
+                        International Crisis Lifeline: <strong className="text-white">988</strong> or local emergency services
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-400/30 space-y-1.5">
+                      <div className="font-semibold text-rose-200 inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-rose-300" />
+                        Clinician Alert Dispatched Automatically
+                      </div>
+                      <p className="text-rose-100/80 leading-relaxed">
+                        {result.crisisAlertMessage}
+                      </p>
+                      {onOpenTherapistDashboard && (
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => launchAlternativeWorld(altId)}
-                          className="shrink-0 px-3.5 py-2 text-xs font-semibold rounded-lg border border-white/15 text-slate-100 hover:bg-white/10 whitespace-nowrap"
+                          onClick={onOpenTherapistDashboard}
+                          className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/30 hover:bg-rose-500/40 text-white font-semibold transition-colors"
                         >
-                          {busy ? 'Crafting...' : 'Play This'}
+                          <Stethoscope className="w-3.5 h-3.5" />
+                          View Live Alert on Therapist Dashboard
                         </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Normal Non-Crisis Flow: Empathetic AI Response + Mood Signals */}
+                  <div className="rounded-2xl border border-amber-400/25 bg-[#0e1424] p-6 space-y-4">
+                    <p className="text-base md:text-lg font-medium text-white leading-relaxed">
+                      “{result.empathyResponse}”
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+                      <span className="text-slate-400">Approximate mood signals:</span>
+                      {result.detectedMoods.map((m, idx) => (
+                        <span key={m.id + idx}>
+                          <span className="text-amber-300 font-medium">{m.label}</span>
+                          {idx < result.detectedMoods.length - 1 && (
+                            <span className="text-slate-600 ml-3" aria-hidden="true">
+                              ·
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                      {result.detectedInterests.length > 0 && (
+                        <>
+                          <span className="text-slate-600" aria-hidden="true">
+                            /
+                          </span>
+                          <span className="text-slate-400">
+                            Noticed themes: {result.detectedInterests.join(', ')}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    {/* User Mood Correction Control */}
+                    <div className="pt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-slate-400 mr-1">
+                        Not quite right? Re-plan with mood override:
+                      </span>
+                      {MOOD_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setMoodOverride(opt.label);
+                            runAnalysis(opt.label);
+                          }}
+                          className={`px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap ${
+                            moodOverride === opt.label
+                              ? 'bg-sky-400 text-slate-950 border-sky-300 font-semibold'
+                              : 'border-white/12 text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Primary Personalized World Card */}
+                  {(() => {
+                    const recWorld = WORLDS[result.recommendedWorldId];
+                    const exp = result.personalizedExperience;
+                    return (
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 rounded-2xl border border-white/15 bg-[#0b101c] overflow-hidden">
+                        <div className="lg:col-span-5 relative min-h-[240px]">
+                          <WorldArtArtwork world={recWorld} />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#0b101c] via-transparent to-transparent" />
+                          <div className="absolute bottom-4 left-4 right-4 text-xs text-slate-200">
+                            Actuated World · {recWorld.name} ({recWorld.shortTag})
+                          </div>
+                        </div>
+
+                        <div className="lg:col-span-7 p-6 flex flex-col justify-between gap-5">
+                          <div className="space-y-3">
+                            <div className="text-xs text-amber-300 font-medium">
+                              Personalized For You · {exp.heroName} ({exp.heroRole})
+                            </div>
+                            <h3 className="text-2xl font-display font-bold text-white">
+                              {exp.gameTitle}
+                            </h3>
+                            <p className="text-sm text-slate-200 leading-relaxed">
+                              {exp.openingNarrative}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Agent reasoning: {result.recommendationReason}
+                            </p>
+
+                            <div className="pt-2 space-y-1.5">
+                              <div className="text-xs font-semibold text-slate-300">
+                                Your Custom Missions
+                              </div>
+                              {exp.missions.map((m, i) => (
+                                <div
+                                  key={i}
+                                  className="text-xs text-slate-300 flex items-start gap-2"
+                                >
+                                  <span className="font-mono text-amber-400 tabular-nums">
+                                    0{i + 1}.
+                                  </span>
+                                  <span>{m}</span>
+                                </div>
+                              ))}
+                            </div>
+
+                            {exp.safetyNote && (
+                              <p className="text-[11px] text-slate-400 pt-1">{exp.safetyNote}</p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 pt-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onLaunchWorld(
+                                  recWorld.id,
+                                  exp,
+                                  story.trim(),
+                                  result.detectedMoods.map((m) => m.label),
+                                  preMoodScore,
+                                  shareWithTherapist,
+                                  result.interventionStrategy,
+                                )
+                              }
+                              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap"
+                            >
+                              Enter {recWorld.name}
+                              <ArrowRight className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={onOpenWorldSelect}
+                              className="px-4 py-3 text-xs font-semibold rounded-xl border border-white/15 text-slate-200 hover:bg-white/10 whitespace-nowrap"
+                            >
+                              Choose Any of 8 Worlds
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     );
-                  })}
-                </div>
-              </div>
+                  })()}
+
+                  {/* Contrasting Alternative Recommendations */}
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-semibold text-slate-400">
+                      Or try a contrasting behavioral intervention (tailored to your story)
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {result.alternativeWorldIds.map((altId) => {
+                        const altWorld = WORLDS[altId];
+                        const busy = personalizingWorld === altId;
+                        return (
+                          <div
+                            key={altId}
+                            className="rounded-xl border border-white/12 bg-[#0b101c] p-4 flex items-center justify-between gap-4"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 border border-white/10">
+                                <WorldArtArtwork world={altWorld} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-display font-bold text-white truncate">
+                                  {altWorld.name}
+                                </div>
+                                <div className="text-xs text-slate-400 truncate">
+                                  {altWorld.shortTag} · {altWorld.category}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => launchAlternativeWorld(altId)}
+                              className="shrink-0 px-3.5 py-2 text-xs font-semibold rounded-lg border border-white/15 text-slate-100 hover:bg-white/10 whitespace-nowrap"
+                            >
+                              {busy ? 'Crafting...' : 'Play This'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

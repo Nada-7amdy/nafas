@@ -1,8 +1,10 @@
-import { SavedStoryEntry, WorldId, WorldProgress } from '../types/game';
+import { SafetyAlertEntry, SavedStoryEntry, WorldId, WorldProgress } from '../types/game';
 
 const STORIES_KEY = 'nafas_saved_stories_v1';
 const PROGRESS_KEY = 'nafas_world_progress_v1';
 const PREFS_KEY = 'nafas_user_prefs_v1';
+const ALERTS_KEY = 'nafas_safety_alerts_v1';
+const QUESTS_KEY = 'nafas_assigned_quests_v1';
 
 export function loadSavedStories(): SavedStoryEntry[] {
   try {
@@ -17,7 +19,7 @@ export function loadSavedStories(): SavedStoryEntry[] {
 
 export function saveStoryEntry(entry: SavedStoryEntry): SavedStoryEntry[] {
   const existing = loadSavedStories();
-  const next = [entry, ...existing].slice(0, 12);
+  const next = [{ sharedWithTherapist: true, ...entry }, ...existing].slice(0, 16);
   try {
     localStorage.setItem(STORIES_KEY, JSON.stringify(next));
   } catch {
@@ -36,6 +38,120 @@ export function updateStoryFeedback(
   );
   try {
     localStorage.setItem(STORIES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function updateStoryPostMood(
+  id: string,
+  postMoodScore: number,
+): SavedStoryEntry[] {
+  const existing = loadSavedStories();
+  const next = existing.map((item) =>
+    item.id === id ? { ...item, postMoodScore } : item,
+  );
+  try {
+    localStorage.setItem(STORIES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function toggleStoryTherapistShare(id: string): SavedStoryEntry[] {
+  const existing = loadSavedStories();
+  const next = existing.map((item) =>
+    item.id === id
+      ? { ...item, sharedWithTherapist: item.sharedWithTherapist === false ? true : false }
+      : item,
+  );
+  try {
+    localStorage.setItem(STORIES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function computeWorldEffectiveness(): Partial<Record<WorldId, { avgDelta: number; count: number }>> {
+  const stories = loadSavedStories();
+  const sums: Partial<Record<WorldId, { total: number; count: number }>> = {};
+  for (const s of stories) {
+    if (typeof s.preMoodScore === 'number' && typeof s.postMoodScore === 'number') {
+      const delta = s.postMoodScore - s.preMoodScore;
+      const cur = sums[s.worldId] ?? { total: 0, count: 0 };
+      sums[s.worldId] = { total: cur.total + delta, count: cur.count + 1 };
+    }
+  }
+  const out: Partial<Record<WorldId, { avgDelta: number; count: number }>> = {};
+  for (const [wId, val] of Object.entries(sums)) {
+    if (val && val.count > 0) {
+      out[wId as WorldId] = {
+        avgDelta: Number((val.total / val.count).toFixed(1)),
+        count: val.count,
+      };
+    }
+  }
+  return out;
+}
+
+export function loadSafetyAlerts(): SafetyAlertEntry[] {
+  try {
+    const raw = localStorage.getItem(ALERTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushSafetyAlert(triggerExcerpt: string, patientName = 'Live Patient Session'): SafetyAlertEntry[] {
+  const existing = loadSafetyAlerts();
+  const alert: SafetyAlertEntry = {
+    id: `alert_${Date.now()}`,
+    createdAt: new Date().toISOString(),
+    patientName,
+    triggerExcerpt: triggerExcerpt.slice(0, 140),
+    resolved: false,
+  };
+  const next = [alert, ...existing].slice(0, 10);
+  try {
+    localStorage.setItem(ALERTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function resolveSafetyAlert(id: string): SafetyAlertEntry[] {
+  const next = loadSafetyAlerts().map((a) => (a.id === id ? { ...a, resolved: true } : a));
+  try {
+    localStorage.setItem(ALERTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function loadAssignedDoctorQuests(): string[] {
+  try {
+    const raw = localStorage.getItem(QUESTS_KEY);
+    if (!raw) return ['Brain-Dump Writing (5 min)'];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : ['Brain-Dump Writing (5 min)'];
+  } catch {
+    return ['Brain-Dump Writing (5 min)'];
+  }
+}
+
+export function addAssignedDoctorQuest(title: string): string[] {
+  const existing = loadAssignedDoctorQuests();
+  const next = [title, ...existing.filter((q) => q !== title)].slice(0, 6);
+  try {
+    localStorage.setItem(QUESTS_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage errors
   }

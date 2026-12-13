@@ -33,21 +33,29 @@ import {
   LiveHudState,
   PersonalizedExperience,
   PlayPhase,
+  SafetyAlertEntry,
   SavedStoryEntry,
   WorldId,
   WorldProgress,
 } from './types/game';
 import { soundEngine } from './utils/soundEngine';
 import {
+  addAssignedDoctorQuest,
   clearAllStories,
   deleteStoryEntry,
+  loadAssignedDoctorQuests,
+  loadSafetyAlerts,
   loadSavedStories,
   loadUserPreferences,
   loadWorldProgress,
+  pushSafetyAlert,
   recordWorldSession,
+  resolveSafetyAlert,
   saveStoryEntry,
   saveUserPreferences,
+  toggleStoryTherapistShare,
   updateStoryFeedback,
+  updateStoryPostMood,
 } from './utils/storage';
 
 const DEFAULT_HUD: LiveHudState = {
@@ -78,6 +86,13 @@ export default function App() {
   );
   const [preferences, setPreferences] = useState<string[]>(() => loadUserPreferences());
   const [feedbackSent, setFeedbackSent] = useState<'great' | 'okay' | 'different' | null>(null);
+  const [activePreMood, setActivePreMood] = useState<number>(4);
+  const [postMoodScore, setPostMoodScore] = useState<number>(7);
+  const [postMoodLogged, setPostMoodLogged] = useState<boolean>(false);
+  const [safetyAlerts, setSafetyAlerts] = useState<SafetyAlertEntry[]>(() => loadSafetyAlerts());
+  const [assignedQuests, setAssignedQuests] = useState<string[]>(() => loadAssignedDoctorQuests());
+
+  const unresolvedAlertsCount = safetyAlerts.filter((a) => !a.resolved).length;
 
   const launchWorld = useCallback(
     (
@@ -85,6 +100,9 @@ export default function App() {
       experience?: PersonalizedExperience,
       storyText = '',
       moodLabels: string[] = [],
+      preMoodScore = 4,
+      sharedWithTherapist = true,
+      interventionStrategy?: string,
     ) => {
       const exp = experience ?? WORLDS[worldId].defaultExperience;
       setActiveWorldId(worldId);
@@ -92,6 +110,9 @@ export default function App() {
       setHud(DEFAULT_HUD);
       setLastResult(null);
       setFeedbackSent(null);
+      setActivePreMood(preMoodScore);
+      setPostMoodScore(Math.min(10, preMoodScore + 2));
+      setPostMoodLogged(false);
       setSessionKey((k) => k + 1);
       setPlayPhase('INTRO');
       setView('PLAYING');
@@ -104,10 +125,13 @@ export default function App() {
           saveStoryEntry({
             id,
             createdAt: new Date().toISOString(),
-            storySnippet: storyText.trim().slice(0, 120),
+            storySnippet: storyText.trim().slice(0, 140),
             moodLabels,
             worldId,
             gameTitle: exp.gameTitle,
+            preMoodScore,
+            sharedWithTherapist,
+            interventionStrategy,
           }),
         );
       } else {
@@ -236,10 +260,19 @@ export default function App() {
                 soundEngine.playClick();
                 setView('THERAPIST');
               }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 transition-colors"
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                unresolvedAlertsCount > 0
+                  ? 'border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30'
+                  : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+              }`}
             >
               <Stethoscope className="w-3.5 h-3.5" />
               Therapist Dashboard
+              {unresolvedAlertsCount > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-rose-500 text-white">
+                  {unresolvedAlertsCount} Alert
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -695,6 +728,56 @@ export default function App() {
                   )}
                 </div>
 
+                {/* Closed-Loop Autonomous Mood Delta Check (Reinforcement Signal) */}
+                <div className="rounded-xl border border-sky-400/25 bg-[#08101e] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-sky-200">
+                      Closed-Loop Reflection: How do you feel now?
+                    </span>
+                    <span className="font-mono text-amber-300">
+                      Before: {activePreMood}/10 → Now: {postMoodScore}/10 (
+                      {postMoodScore - activePreMood >= 0 ? '+' : ''}
+                      {postMoodScore - activePreMood})
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={postMoodScore}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setPostMoodScore(val);
+                      setPostMoodLogged(false);
+                    }}
+                    className="w-full accent-emerald-400 cursor-pointer"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-400">
+                      {postMoodLogged
+                        ? 'Saved to Episodic Agent Memory & Therapist Dashboard.'
+                        : 'Log mood shift so the Planner Agent adapts future recommendations.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setPostMoodLogged(true);
+                        if (activeStoryId) {
+                          setSavedStories(updateStoryPostMood(activeStoryId, postMoodScore));
+                        }
+                      }}
+                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors shrink-0 ${
+                        postMoodLogged
+                          ? 'bg-emerald-400 text-slate-950'
+                          : 'bg-sky-400/20 border border-sky-400/40 text-sky-200 hover:bg-sky-400/30'
+                      }`}
+                    >
+                      {postMoodLogged ? '✓ Delta Logged' : 'Log Mood Delta'}
+                    </button>
+                  </div>
+                </div>
+
                 {/* Optional Recommendation Feedback */}
                 <div className="space-y-2 pt-1">
                   <div className="text-xs text-slate-400">
@@ -770,12 +853,16 @@ export default function App() {
           initialStory={lastStoryText}
           savedStories={savedStories}
           preferences={preferences}
+          assignedQuests={assignedQuests}
           onSavePreferences={(next) => {
             setPreferences(next);
             saveUserPreferences(next);
           }}
           onDeleteStory={(id) => setSavedStories(deleteStoryEntry(id))}
           onClearStories={() => setSavedStories(clearAllStories())}
+          onToggleStoryShare={(id) => setSavedStories(toggleStoryTherapistShare(id))}
+          onSafetyAlertTriggered={(excerpt) => setSafetyAlerts(pushSafetyAlert(excerpt))}
+          onOpenTherapistDashboard={() => setView('THERAPIST')}
           onLaunchWorld={launchWorld}
           onOpenWorldSelect={() => setView('WORLD_SELECT')}
           onClose={() => setView('TITLE')}
@@ -806,6 +893,19 @@ export default function App() {
       {view === 'THERAPIST' && (
         <TherapistDashboardModal
           savedStories={savedStories}
+          safetyAlerts={safetyAlerts}
+          onResolveSafetyAlert={(id) => setSafetyAlerts(resolveSafetyAlert(id))}
+          onSimulateSafetyAlert={() =>
+            setSafetyAlerts(
+              pushSafetyAlert(
+                'Simulated Crisis Signal: "I feel overwhelmed tonight and cannot go on."',
+                'Sara A. (Safety Test)',
+              ),
+            )
+          }
+          onAssignQuestToPatient={(questTitle) =>
+            setAssignedQuests(addAssignedDoctorQuest(questTitle))
+          }
           onClose={() => setView('TITLE')}
         />
       )}

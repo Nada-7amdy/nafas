@@ -47,23 +47,33 @@ Traditional therapy takes place for **1 hour per week** — leaving the remainin
 
 ---
 
-## Architecture
+## Multi-Agent Autonomous Architecture (Track 2)
+
+Rather than acting as a single-prompt chatbot, **Nafas** orchestrates a **4-Agent Closed-Loop Pipeline** where interactive mini-game worlds serve as **Behavioral Actuation Tools** under licensed clinician oversight:
+
+1. **Agent 1 — Autonomous Safety & Triage Guardrail Agent (`scan_crisis_guardrails`):**  
+   Screens every patient reflection *before* any game generation. Upon detecting acute distress or self-harm phrasing, it triggers an **`AUTONOMOUS INTERRUPT`**—aborting downstream game generation, surfacing 24/7 crisis lifelines (`16328` Egypt / `988`), and dispatching a real-time **Red Priority Alert** to the Therapist Dashboard.
+2. **Agent 2 — Affective Perception & Episodic Memory Agent (`query_episodic_mood_memory`):**  
+   Extracts non-diagnostic emotional signals and cross-references prior check-ins and historical pre/post-session mood deltas (`storage.ts`).
+3. **Agent 3 — Intervention & World Planner Agent (`forge_world` + Closed-Loop RL Policy):**  
+   Selects an evidence-informed behavioral strategy (*Low-Arousal Grounding*, *Behavioral Activation & Flow*, or *Somatic Tension Release*), weights worlds by **past closed-loop mood improvement deltas**, and personalizes one of **8 playable worlds** with a custom hero persona, narrative, and 3 missions.
+4. **Agent 4 — Clinician Copilot & Vector RAG Agent (`/api/clinical-copilot` & `src/utils/vectorRag.ts`):**  
+   Synthesizes consent-approved reflections into live **SOAP Notes** and **Weekly Summaries**, and computes mathematical **Cosine Similarity** ($\cos \theta = \frac{A \cdot B}{\|A\|\|B\|}$) via **Google Gemini `text-embedding-004`** dense embeddings (with a local semantic vector RAG engine for instant static browser execution) against anonymized clinical reference cases.
 
 ```text
-Patient Experience (Story Studio + 8 Playable Worlds)
+Patient Check-in (Text/Voice + Baseline Mood 1–10)
    │
    ▼
-Express API Server (server.ts) ──► Google Gemini API (@google/genai, Structured JSON)
-   │                                  • Mood & Theme Analysis
-   │                                  • World Recommendation + Explanation
-   │                                  • Narrative & Mission Personalization
+[Agent 1: Safety Guardrail] ──(Crisis Detected)──► AUTONOMOUS INTERRUPT + Helpline + Doctor Red Alert
+   │ (Cleared)
    ▼
-Consent-Based Local / Clinical Sync
+[Agent 2: Affective & Episodic Memory] ◄─── Closed-Loop Post-Game Mood Delta (RL Policy Weights)
    │
    ▼
-Therapist Follow-Up Dashboard
-   • Mood Trends · Shared Reflections · Quest Assignment
-   • AI Summaries · SOAP Notes · Similar-Case Reference · Safety Alerts
+[Agent 3: Intervention & World Planner] ──► Actuates 1 of 8 Personalized Playable Worlds + 3 Missions
+   │
+   ▼ (Patient-Controlled Consent Toggle)
+[Agent 4: Clinician Copilot + Vector Cosine RAG] ──► Live SOAP Notes + Anonymized Case Similarity
 ```
 
 ---

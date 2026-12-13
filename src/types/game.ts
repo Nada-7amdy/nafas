@@ -37,6 +37,20 @@ export interface PersonalizedExperience {
   safetyNote: string;
 }
 
+export interface AgentTraceStep {
+  agentId:
+    | 'safety_guardrail'
+    | 'affective_memory'
+    | 'intervention_planner'
+    | 'clinician_copilot';
+  agentName: string;
+  role: string;
+  toolCalled: string;
+  status: 'passed' | 'interrupted' | 'completed';
+  decisionSummary: string;
+  latencyMs: number;
+}
+
 export interface StoryAnalysisResult {
   empathyResponse: string;
   detectedMoods: DetectedMood[];
@@ -45,6 +59,11 @@ export interface StoryAnalysisResult {
   alternativeWorldIds: WorldId[];
   recommendationReason: string;
   personalizedExperience: PersonalizedExperience;
+  crisisInterrupted?: boolean;
+  crisisAlertMessage?: string;
+  interventionStrategy?: string;
+  memoryInsight?: string;
+  agentTrace?: AgentTraceStep[];
 }
 
 export interface WorldConfig {
@@ -83,6 +102,18 @@ export interface SavedStoryEntry {
   worldId: WorldId;
   gameTitle: string;
   feedback?: 'great' | 'okay' | 'different';
+  preMoodScore?: number;
+  postMoodScore?: number;
+  sharedWithTherapist?: boolean;
+  interventionStrategy?: string;
+}
+
+export interface SafetyAlertEntry {
+  id: string;
+  createdAt: string;
+  patientName: string;
+  triggerExcerpt: string;
+  resolved: boolean;
 }
 
 export interface WorldProgress {

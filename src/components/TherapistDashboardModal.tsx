@@ -1,23 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Bot,
   Brain,
   CheckCircle2,
   ClipboardList,
   FileText,
   Lock,
+  RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
-import { SavedStoryEntry, WorldId } from '../types/game';
+import { SafetyAlertEntry, SavedStoryEntry, WorldId } from '../types/game';
 import { WORLDS } from '../data/worlds';
+import { computeWorldEffectiveness } from '../utils/storage';
+import {
+  LiveClinicalAnalysis,
+  synthesizeLocalClinicalCopilot,
+} from '../utils/vectorRag';
 
 interface TherapistDashboardModalProps {
   savedStories: SavedStoryEntry[];
+  safetyAlerts?: SafetyAlertEntry[];
+  onResolveSafetyAlert?: (id: string) => void;
+  onSimulateSafetyAlert?: () => void;
   onClose: () => void;
   onAssignQuestToPatient?: (questTitle: string) => void;
 }
@@ -26,6 +37,7 @@ interface PatientProfile {
   id: string;
   name: string;
   age: number;
+  isLiveUser?: boolean;
   riskLevel: 'green' | 'amber' | 'red';
   interests: string[];
   goals: string[];
@@ -35,24 +47,6 @@ interface PatientProfile {
   recommendedWorld: WorldId;
   recommendedReason: string;
   tasksCompleted: string;
-  aiSummary: {
-    chiefConcerns: string;
-    progress: string;
-    risks: string;
-    nextSteps: string[];
-  };
-  soapOutline: {
-    subjective: string;
-    objective: string;
-    assessment: string;
-    plan: string;
-  };
-  similarCases: {
-    id: string;
-    match: number;
-    pattern: string;
-    whatHelped: string;
-  }[];
 }
 
 const DEMO_PATIENTS: PatientProfile[] = [
@@ -79,44 +73,8 @@ const DEMO_PATIENTS: PatientProfile[] = [
     },
     recommendedWorld: 'cat_cafe',
     recommendedReason:
-      'Loves cats and experiences racing thoughts; gentle care tasks help lower arousal.',
+      'Low-Arousal Grounding: caring for expressive cats helps lower racing thoughts.',
     tasksCompleted: '4 / 5 this week',
-    aiSummary: {
-      chiefConcerns: 'Post-presentation rumination and fear of negative evaluation at work.',
-      progress: 'Completed 4/5 assigned quests; self-reported mood improved from 4 to 6 after Cat Café.',
-      risks: 'No self-harm language detected. Mild sleep disruption reported on Wed/Thu.',
-      nextSteps: [
-        'Continue graded exposure to team meetings',
-        'Assign evening Brain-Dump Writing + Sunlit Garden wind-down',
-        'Review cognitive reframing triggers in next session',
-      ],
-    },
-    soapOutline: {
-      subjective: 'Client reports persistent replay of workplace presentation and feeling scrutinized.',
-      objective: 'Logged 4 therapeutic exercises; engaged 14 mins in Whisker Hearth Cat Café.',
-      assessment: 'Moderate performance anxiety with rumination; responsive to cozy grounding play.',
-      plan: 'Assign 5-min Brain-Dump quest before bed; evaluate sleep quality next Tuesday.',
-    },
-    similarCases: [
-      {
-        id: 'Case #104 (Anonymized)',
-        match: 87,
-        pattern: 'Performance anxiety with post-event rumination',
-        whatHelped: 'Brain-dump writing + behavioral experiments',
-      },
-      {
-        id: 'Case #077 (Anonymized)',
-        match: 81,
-        pattern: 'Social evaluation fear & sleep disruption',
-        whatHelped: 'Evening wind-down routine + CBT thought records',
-      },
-      {
-        id: 'Case #031 (Anonymized)',
-        match: 76,
-        pattern: 'Workplace tension & avoidance cycle',
-        whatHelped: 'Graded exposure + low-arousal relaxation games',
-      },
-    ],
   },
   {
     id: 'p2',
@@ -141,37 +99,8 @@ const DEMO_PATIENTS: PatientProfile[] = [
     },
     recommendedWorld: 'boxing',
     recommendedReason:
-      'High-energy frustration channeled safely through rhythmic, non-graphic boxing rounds and story framing.',
+      'Somatic Tension Release: rhythmic non-graphic boxing rounds channel anger safely.',
     tasksCompleted: '5 / 5 this week',
-    aiSummary: {
-      chiefConcerns: 'Workplace credit dispute triggering anger and feelings of invisibility.',
-      progress: 'Used Iron Ring Boxing & Action Citadel to decompress before sending a calm follow-up email.',
-      risks: 'Low risk. Strong emotional regulation recovery within 24 hours.',
-      nextSteps: [
-        'Role-play assertive boundary setting',
-        'Keep tracking anger-to-action cooldown time',
-      ],
-    },
-    soapOutline: {
-      subjective: 'Expressed anger over manager taking credit; noted feeling unheard.',
-      objective: 'Completed 5/5 tasks; high engagement in Action & Boxing worlds.',
-      assessment: 'Situational frustration; effective use of gamified emotional release.',
-      plan: 'Prepare structured 1-on-1 talking points for upcoming sprint review.',
-    },
-    similarCases: [
-      {
-        id: 'Case #089 (Anonymized)',
-        match: 84,
-        pattern: 'Workplace boundary frustration',
-        whatHelped: 'Active somatic release + assertive script rehearsal',
-      },
-      {
-        id: 'Case #052 (Anonymized)',
-        match: 78,
-        pattern: 'Anger rumination after unfair feedback',
-        whatHelped: 'Story-based perspective reframing quests',
-      },
-    ],
   },
   {
     id: 'p3',
@@ -196,28 +125,8 @@ const DEMO_PATIENTS: PatientProfile[] = [
     },
     recommendedWorld: 'deep_sea',
     recommendedReason:
-      'Paced underwater exploration turns restless energy into calm, mission-based focus.',
+      'Behavioral Activation & Flow: breathing-paced underwater exploration restores focus.',
     tasksCompleted: '4 / 4 this week',
-    aiSummary: {
-      chiefConcerns: 'Task switching and restlessness during study blocks.',
-      progress: 'Deep-Sea Dive and Astral Drift sessions preceded 45-min focused study sprints.',
-      risks: 'No risk indicators.',
-      nextSteps: ['Pair 10-min Deep Sea Dive with Pomodoro study blocks'],
-    },
-    soapOutline: {
-      subjective: 'Reports feeling scattered and bored with repetitive academic routine.',
-      objective: 'Completed 4/4 quests; high completion rate in exploration worlds.',
-      assessment: 'Restlessness responds positively to structured novelty and breathing-paced exploration.',
-      plan: 'Continue gamified focus warm-ups and weekly goal check-ins.',
-    },
-    similarCases: [
-      {
-        id: 'Case #112 (Anonymized)',
-        match: 83,
-        pattern: 'Restlessness & task-initiation friction',
-        whatHelped: 'Short adventure warm-up + micro-mission chunking',
-      },
-    ],
   },
 ];
 
@@ -242,10 +151,67 @@ const QUEST_LIBRARY = [
 
 export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = ({
   savedStories,
+  safetyAlerts = [],
+  onResolveSafetyAlert,
+  onSimulateSafetyAlert,
   onClose,
   onAssignQuestToPatient,
 }) => {
-  const [selectedPatientId, setSelectedPatientId] = useState<string>(DEMO_PATIENTS[0].id);
+  const sharedLiveStories = useMemo(
+    () => savedStories.filter((s) => s.sharedWithTherapist !== false),
+    [savedStories],
+  );
+  const unresolvedAlerts = useMemo(
+    () => safetyAlerts.filter((a) => !a.resolved),
+    [safetyAlerts],
+  );
+  const worldEffectiveness = useMemo(() => computeWorldEffectiveness(), [savedStories]);
+
+  // Build a live dynamic patient profile whenever the judge/user has shared stories in Story Studio!
+  const patientsList: PatientProfile[] = useMemo(() => {
+    if (sharedLiveStories.length === 0) return DEMO_PATIENTS;
+    const latest = sharedLiveStories[0];
+    const timelinePts = sharedLiveStories
+      .slice(0, 5)
+      .reverse()
+      .map((s, idx) => ({
+        day: `#${idx + 1}`,
+        mood: s.moodLabels[0]?.split(' ')[0] || 'Logged',
+        score: s.postMoodScore ?? s.preMoodScore ?? 6,
+      }));
+    const livePatient: PatientProfile = {
+      id: 'live_user',
+      name: 'Live Session Patient (You)',
+      age: 24,
+      isLiveUser: true,
+      riskLevel: unresolvedAlerts.length > 0 ? 'red' : 'green',
+      interests: ['live check-in', latest.interventionStrategy || 'adaptive play'],
+      goals: ['Between-session emotional regulation', 'Closed-loop mood tracking'],
+      moodTimeline:
+        timelinePts.length >= 2
+          ? timelinePts
+          : [
+              { day: 'Before', mood: 'Baseline', score: latest.preMoodScore ?? 4 },
+              {
+                day: 'After',
+                mood: 'Post-Play',
+                score: latest.postMoodScore ?? (latest.preMoodScore ?? 4) + 2,
+              },
+            ],
+      latestVenting: latest.storySnippet,
+      aiMood: {
+        label: latest.moodLabels[0] || 'Reflective',
+        confidence: 0.84,
+        themes: [latest.interventionStrategy || 'Agentic World Actuation'],
+      },
+      recommendedWorld: latest.worldId,
+      recommendedReason: `Actuated by 4-Agent Pipeline (${latest.gameTitle}).`,
+      tasksCompleted: `${sharedLiveStories.length} live check-in(s)`,
+    };
+    return [livePatient, ...DEMO_PATIENTS];
+  }, [sharedLiveStories, unresolvedAlerts.length]);
+
+  const [selectedPatientId, setSelectedPatientId] = useState<string>(patientsList[0].id);
   const [aiTab, setAiTab] = useState<'summary' | 'soap' | 'similar'>('summary');
   const [selectedQuest, setSelectedQuest] = useState<string>(QUEST_LIBRARY[0].title);
   const [customNote, setCustomNote] = useState<string>(
@@ -253,11 +219,85 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
   );
   const [assignedQuests, setAssignedQuests] = useState<Record<string, string[]>>({
     p1: ['Brain-Dump Writing (5 min)'],
+    live_user: ['Brain-Dump Writing (5 min)'],
   });
   const [toast, setToast] = useState<string | null>(null);
-  const [crisisSimActive, setCrisisSimActive] = useState<boolean>(false);
+  const [runningCopilot, setRunningCopilot] = useState<boolean>(false);
 
-  const patient = DEMO_PATIENTS.find((p) => p.id === selectedPatientId) ?? DEMO_PATIENTS[0];
+  const patient =
+    patientsList.find((p) => p.id === selectedPatientId) ?? patientsList[0];
+
+  const [clinicalAnalysis, setClinicalAnalysis] = useState<LiveClinicalAnalysis>(() =>
+    synthesizeLocalClinicalCopilot(
+      patient.name,
+      patient.isLiveUser ? sharedLiveStories : [],
+      patient.latestVenting,
+    ),
+  );
+
+  // Recompute local Vector RAG & SOAP notes automatically when switching patient
+  useEffect(() => {
+    setClinicalAnalysis(
+      synthesizeLocalClinicalCopilot(
+        patient.name,
+        patient.isLiveUser ? sharedLiveStories : [],
+        patient.latestVenting,
+      ),
+    );
+  }, [patient.id, patient.isLiveUser, patient.latestVenting, patient.name, sharedLiveStories]);
+
+  const runLiveClinicianCopilot = async () => {
+    setRunningCopilot(true);
+    const reflections =
+      patient.isLiveUser && sharedLiveStories.length > 0
+        ? sharedLiveStories.map((s) => s.storySnippet)
+        : [patient.latestVenting];
+    const moodDeltas =
+      patient.isLiveUser
+        ? sharedLiveStories
+            .filter((s) => typeof s.preMoodScore === 'number' && typeof s.postMoodScore === 'number')
+            .map((s) => ({
+              world: s.worldId,
+              pre: s.preMoodScore,
+              post: s.postMoodScore,
+              delta: s.postMoodScore! - s.preMoodScore!,
+            }))
+        : [];
+
+    try {
+      const res = await fetch('/api/clinical-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientName: patient.name,
+          reflections,
+          moodDeltas,
+        }),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as LiveClinicalAnalysis;
+        setClinicalAnalysis(data);
+        setToast('Clinician Copilot Agent updated via Gemini Embeddings + Structured SOAP.');
+        setTimeout(() => setToast(null), 3500);
+        setRunningCopilot(false);
+        return;
+      }
+    } catch {
+      // Fall back to deterministic client-side Vector Cosine RAG
+    }
+
+    await new Promise((r) => setTimeout(r, 450));
+    const localResult = synthesizeLocalClinicalCopilot(
+      patient.name,
+      patient.isLiveUser ? sharedLiveStories : [],
+      patient.latestVenting,
+    );
+    setClinicalAnalysis(localResult);
+    setToast('Clinician Copilot Agent computed Vector Cosine Similarity & SOAP notes.');
+    setTimeout(() => setToast(null), 3500);
+    setRunningCopilot(false);
+  };
 
   const handleAssign = () => {
     setAssignedQuests((prev) => ({
@@ -265,15 +305,13 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
       [patient.id]: [selectedQuest, ...(prev[patient.id] ?? [])],
     }));
     onAssignQuestToPatient?.(selectedQuest);
-    setToast(`Assigned "${selectedQuest}" to ${patient.name} — synced to Patient App.`);
+    setToast(`Assigned "${selectedQuest}" to ${patient.name} — synced live to Story Studio!`);
     setTimeout(() => setToast(null), 3500);
   };
 
   const riskBadge = (level: 'green' | 'amber' | 'red') => {
-    if (level === 'red')
-      return 'bg-rose-500/20 text-rose-300 border-rose-400/40';
-    if (level === 'amber')
-      return 'bg-amber-500/20 text-amber-300 border-amber-400/40';
+    if (level === 'red') return 'bg-rose-500/20 text-rose-300 border-rose-400/40';
+    if (level === 'amber') return 'bg-amber-500/20 text-amber-300 border-amber-400/40';
     return 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40';
   };
 
@@ -289,31 +327,29 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="font-display font-bold text-base text-white">
-                  Nafas (نَفَس) · Therapist Follow-Up Dashboard
+                  Nafas (نَفَس) · Agentic Clinician Dashboard
                 </h2>
                 <span className="px-2 py-0.5 text-[10px] font-mono uppercase rounded-full bg-sky-400/15 text-sky-300 border border-sky-400/30">
-                  Clinician View
+                  SOAP + Vector Cosine RAG
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Dr. Mona Hassan · Serenity Clinic · Between-Session AI Decision Support
+                Dr. Mona Hassan · Serenity Clinic · Human-in-the-Loop Multi-Agent Decision Support
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setCrisisSimActive((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                crisisSimActive
-                  ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
-                  : 'border-white/15 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-              {crisisSimActive ? 'Resolve Safety Alert' : 'Simulate Safety Alert'}
-            </button>
+            {onSimulateSafetyAlert && (
+              <button
+                type="button"
+                onClick={onSimulateSafetyAlert}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-400/35 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 transition-colors"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                Trigger Safety Interrupt Test
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -325,25 +361,30 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
           </div>
         </div>
 
-        {/* Optional Crisis Safety Layer Banner */}
-        {crisisSimActive && (
-          <div className="px-5 py-2.5 bg-rose-500/15 border-b border-rose-400/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-rose-200">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+        {/* Live Unresolved Autonomous Safety Alerts */}
+        {unresolvedAlerts.map((alert) => (
+          <div
+            key={alert.id}
+            className="px-5 py-2.5 bg-rose-500/20 border-b border-rose-400/50 flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2 text-rose-100">
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
               <span>
-                <strong>Safety Layer Triggered (Demo):</strong> Crisis language detected in a patient check-in.
-                Game flow paused automatically, emergency helpline surfaced to patient, and priority alert routed here.
+                <strong>AUTONOMOUS SAFETY GUARDRAIL ALERT ({alert.patientName}):</strong>{' '}
+                Gameplay paused & helpline surfaced. Trigger excerpt: “{alert.triggerExcerpt}”
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setCrisisSimActive(false)}
-              className="px-2.5 py-1 rounded-md bg-rose-500/30 text-rose-100 hover:bg-rose-500/40 font-semibold"
-            >
-              Acknowledge & Follow Up
-            </button>
+            {onResolveSafetyAlert && (
+              <button
+                type="button"
+                onClick={() => onResolveSafetyAlert(alert.id)}
+                className="px-2.5 py-1 rounded-md bg-rose-500 text-white hover:bg-rose-400 font-semibold"
+              >
+                Acknowledge & Log Follow-Up
+              </button>
+            )}
           </div>
-        )}
+        ))}
 
         {/* Toast */}
         {toast && (
@@ -355,17 +396,17 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
 
         {/* Main 3-Column Body */}
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-          {/* Left Sidebar: Patient List */}
+          {/* Left Sidebar: Patient List + Closed-Loop Reinforcement Leaderboard */}
           <aside className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-white/10 p-4 overflow-y-auto space-y-4 bg-[#090e1a]">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
-                <Users className="w-3.5 h-3.5" /> Active Patients ({DEMO_PATIENTS.length})
+                <Users className="w-3.5 h-3.5" /> Patients ({patientsList.length})
               </span>
-              <span className="text-emerald-300">Consent Sync On</span>
+              <span className="text-emerald-300">Consent Sync</span>
             </div>
 
             <div className="space-y-2">
-              {DEMO_PATIENTS.map((p) => {
+              {patientsList.map((p) => {
                 const active = p.id === patient.id;
                 return (
                   <button
@@ -379,39 +420,70 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-sm text-white">
-                        {p.name} <span className="text-xs font-normal text-slate-400">· {p.age}y</span>
+                      <span className="font-semibold text-sm text-white truncate">
+                        {p.name}
                       </span>
                       <span
-                        className={`px-2 py-0.5 text-[10px] font-mono uppercase rounded-full border ${riskBadge(
+                        className={`px-2 py-0.5 text-[10px] font-mono uppercase rounded-full border shrink-0 ${riskBadge(
                           p.riskLevel,
                         )}`}
                       >
-                        {p.riskLevel}
+                        {p.isLiveUser ? 'LIVE' : p.riskLevel}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Mood: {p.aiMood.label}</span>
-                      <span>{p.tasksCompleted}</span>
+                      <span className="truncate">Mood: {p.aiMood.label}</span>
+                      <span className="shrink-0">{p.tasksCompleted}</span>
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            {/* Live Patient App Sync Box */}
+            {/* Closed-Loop Reinforcement Policy Effectiveness */}
+            <div className="pt-3 border-t border-white/10 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-300 uppercase tracking-wider">
+                <TrendingUp className="w-3.5 h-3.5" />
+                Closed-Loop RL Policy Weights
+              </div>
+              {Object.keys(worldEffectiveness).length === 0 ? (
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Complete a short game session and log your <strong>Post-Session Mood Delta</strong> to watch the Planner Agent learn which interventions work best.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {Object.entries(worldEffectiveness).map(([wId, stat]) =>
+                    stat ? (
+                      <div
+                        key={wId}
+                        className="p-2 rounded-lg bg-sky-500/10 border border-sky-400/25 flex items-center justify-between text-xs"
+                      >
+                        <span className="text-slate-200 font-medium truncate">
+                          {WORLDS[wId as WorldId]?.name ?? wId}
+                        </span>
+                        <span className="font-mono text-emerald-300 shrink-0">
+                          {stat.avgDelta >= 0 ? `+${stat.avgDelta}` : stat.avgDelta} avg ({stat.count}x)
+                        </span>
+                      </div>
+                    ) : null,
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Live Consent-Synced Feed */}
             <div className="pt-3 border-t border-white/10 space-y-2">
               <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
-                <span>Live App Check-ins</span>
-                <span className="font-mono">{savedStories.length}</span>
+                <span>Consent-Shared Check-ins</span>
+                <span className="font-mono">{sharedLiveStories.length}</span>
               </div>
-              {savedStories.length === 0 ? (
+              {sharedLiveStories.length === 0 ? (
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Share a story in <strong>Patient View → Story Studio</strong> and it will appear here in real time.
+                  Share a story in <strong>Story Studio</strong> (with consent toggle on) and it syncs here automatically.
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {savedStories.slice(0, 3).map((s) => (
+                  {sharedLiveStories.slice(0, 3).map((s) => (
                     <div
                       key={s.id}
                       className="p-2.5 rounded-lg bg-amber-400/10 border border-amber-400/25 text-xs space-y-1"
@@ -419,7 +491,10 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                       <div className="flex items-center justify-between text-[10px] text-amber-200">
                         <span className="font-semibold">{WORLDS[s.worldId]?.name ?? s.worldId}</span>
                         <span className="inline-flex items-center gap-1">
-                          <Lock className="w-2.5 h-2.5" /> Shared
+                          <Lock className="w-2.5 h-2.5" />
+                          {typeof s.preMoodScore === 'number' && typeof s.postMoodScore === 'number'
+                            ? `${s.preMoodScore}→${s.postMoodScore}`
+                            : 'Shared'}
                         </span>
                       </div>
                       <p className="text-slate-200 line-clamp-2">“{s.storySnippet}”</p>
@@ -430,9 +505,8 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             </div>
           </aside>
 
-          {/* Center Column: Patient Timeline, Shared Venting & Assign Quest */}
+          {/* Center Column: Patient Timeline, Shared Reflection & Assign Quest */}
           <section className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-white/10 p-5 overflow-y-auto space-y-5">
-            {/* Patient Header */}
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="font-display text-xl font-bold text-white">{patient.name}</h3>
@@ -452,21 +526,29 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
               </div>
             </div>
 
-            {/* 5-Day Mood Timeline */}
+            {/* Mood Trajectory */}
             <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-200">Between-Session Mood Trend</span>
-                <span className="text-slate-400">1 = Low · 10 = Calm/Balanced</span>
+                <span className="font-semibold text-slate-200">Between-Session Mood Trajectory</span>
+                <span className="text-slate-400">1 = Heavy · 10 = Grounded</span>
               </div>
-              <div className="grid grid-cols-5 gap-2 items-end h-28 pt-2">
-                {patient.moodTimeline.map((pt) => (
-                  <div key={pt.day} className="flex flex-col items-center gap-1.5 h-full justify-end">
+              <div
+                className="grid gap-2 items-end h-28 pt-2"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.max(2, patient.moodTimeline.length)}, minmax(0, 1fr))`,
+                }}
+              >
+                {patient.moodTimeline.map((pt, idx) => (
+                  <div
+                    key={`${pt.day}_${idx}`}
+                    className="flex flex-col items-center gap-1.5 h-full justify-end"
+                  >
                     <span className="text-[10px] font-mono text-slate-300">{pt.score}/10</span>
                     <div className="w-full max-w-[36px] bg-white/5 rounded-t-lg overflow-hidden h-16 flex items-end">
                       <div
                         className="w-full rounded-t-lg transition-all"
                         style={{
-                          height: `${pt.score * 10}%`,
+                          height: `${Math.min(100, Math.max(10, pt.score * 10))}%`,
                           background:
                             pt.score <= 4
                               ? 'linear-gradient(to top, #f59e0b, #fbbf24)'
@@ -474,20 +556,20 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                         }}
                       />
                     </div>
-                    <span className="text-[11px] text-slate-400">{pt.day}</span>
+                    <span className="text-[11px] text-slate-400 truncate max-w-full">{pt.day}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Shared Entry + AI Game Recommendation */}
+            {/* Latest Consent-Shared Reflection */}
             <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-200 inline-flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-amber-300" /> Latest Shared Reflection
+                  <FileText className="w-3.5 h-3.5 text-amber-300" /> Latest Consent-Shared Reflection
                 </span>
                 <span className="text-[11px] text-emerald-300 inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Patient Shared
+                  <ShieldCheck className="w-3.5 h-3.5" /> Patient Approved
                 </span>
               </div>
               <p className="text-sm text-slate-200 italic leading-relaxed">
@@ -495,7 +577,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
                 <span className="px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-200 border border-amber-400/30">
-                  Detected: {patient.aiMood.label} ({Math.round(patient.aiMood.confidence * 100)}%)
+                  Signal: {patient.aiMood.label}
                 </span>
                 {patient.aiMood.themes.map((th) => (
                   <span key={th} className="px-2 py-0.5 rounded-md bg-white/5 text-slate-300">
@@ -504,7 +586,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                 ))}
               </div>
               <div className="p-3 rounded-lg bg-sky-500/10 border border-sky-400/25 text-xs text-sky-100">
-                <strong>AI Recommended World:</strong> {WORLDS[patient.recommendedWorld].name} —{' '}
+                <strong>Actuated Intervention:</strong> {WORLDS[patient.recommendedWorld].name} —{' '}
                 {patient.recommendedReason}
               </div>
             </div>
@@ -513,9 +595,9 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-200 inline-flex items-center gap-1.5">
-                  <ClipboardList className="w-3.5 h-3.5 text-emerald-300" /> Assign Therapeutic Quest
+                  <ClipboardList className="w-3.5 h-3.5 text-emerald-300" /> Assign Between-Session Quest
                 </span>
-                <span className="text-slate-400">Appears instantly in Patient App</span>
+                <span className="text-emerald-300 text-[11px]">Syncs live to Story Studio</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {QUEST_LIBRARY.map((q) => (
@@ -538,12 +620,12 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                 type="text"
                 value={customNote}
                 onChange={(e) => setCustomNote(e.target.value)}
-                placeholder="Optional personal instruction for the patient..."
+                placeholder="Personal clinician instruction..."
                 className="w-full px-3 py-2 text-xs rounded-lg bg-[#080c17] border border-white/15 text-slate-100 focus:outline-none focus:border-amber-400/50"
               />
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[11px] text-slate-400">
-                  Active quests: {(assignedQuests[patient.id] ?? []).length}
+                  Assigned: {(assignedQuests[patient.id] ?? []).length}
                 </span>
                 <button
                   type="button"
@@ -551,28 +633,51 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  Assign to {patient.name}
+                  Assign Quest
                 </button>
               </div>
             </div>
           </section>
 
-          {/* Right Column: AI Clinical Assistant Panel */}
+          {/* Right Column: Live Clinician Copilot Agent (SOAP + Real Vector Cosine Similarity) */}
           <aside className="lg:col-span-4 p-5 overflow-y-auto space-y-4 bg-[#090e1a]">
-            <div className="flex items-center gap-2">
-              <Brain className="w-4 h-4 text-amber-300" />
-              <h4 className="font-display font-bold text-sm text-white">
-                AI Clinical Assistant (Decision Support)
-              </h4>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Brain className="w-4 h-4 text-amber-300" />
+                <h4 className="font-display font-bold text-sm text-white">
+                  Clinician Copilot Agent
+                </h4>
+              </div>
+              <button
+                type="button"
+                disabled={runningCopilot}
+                onClick={runLiveClinicianCopilot}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw className={`w-3 h-3 ${runningCopilot ? 'animate-spin' : ''}`} />
+                {runningCopilot ? 'Running Agent...' : 'Re-Run Live Agent'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Bot className="w-3.5 h-3.5 text-sky-300" />
+                Engine:
+              </span>
+              <span className="font-mono text-emerald-300">
+                {clinicalAnalysis.engineMode === 'gemini-api-rag'
+                  ? 'Gemini text-embedding-004 + SOAP'
+                  : 'Semantic Vector Cosine RAG'}
+              </span>
             </div>
 
             {/* Tabs */}
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
               {(
                 [
-                  ['summary', 'Summarize'],
+                  ['summary', 'Summary'],
                   ['soap', 'SOAP Notes'],
-                  ['similar', 'Similar Cases'],
+                  ['similar', 'Vector RAG'],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -593,21 +698,29 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             {aiTab === 'summary' && (
               <div className="space-y-3 text-xs">
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
-                  <div className="text-amber-300 font-semibold uppercase text-[10px]">Chief Concerns</div>
-                  <p className="text-slate-200 leading-relaxed">{patient.aiSummary.chiefConcerns}</p>
+                  <div className="text-amber-300 font-semibold uppercase text-[10px]">
+                    Chief Concerns
+                  </div>
+                  <p className="text-slate-200 leading-relaxed">{clinicalAnalysis.chiefConcerns}</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
-                  <div className="text-emerald-300 font-semibold uppercase text-[10px]">Weekly Progress</div>
-                  <p className="text-slate-200 leading-relaxed">{patient.aiSummary.progress}</p>
+                  <div className="text-emerald-300 font-semibold uppercase text-[10px]">
+                    Closed-Loop Progress
+                  </div>
+                  <p className="text-slate-200 leading-relaxed">{clinicalAnalysis.progress}</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
-                  <div className="text-sky-300 font-semibold uppercase text-[10px]">Safety & Risk Scan</div>
-                  <p className="text-slate-200 leading-relaxed">{patient.aiSummary.risks}</p>
+                  <div className="text-sky-300 font-semibold uppercase text-[10px]">
+                    Autonomous Safety Scan
+                  </div>
+                  <p className="text-slate-200 leading-relaxed">{clinicalAnalysis.risks}</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5">
-                  <div className="text-slate-300 font-semibold uppercase text-[10px]">Suggested Next Steps</div>
+                  <div className="text-slate-300 font-semibold uppercase text-[10px]">
+                    Recommended Next Steps
+                  </div>
                   <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                    {patient.aiSummary.nextSteps.map((step, i) => (
+                    {clinicalAnalysis.nextSteps.map((step, i) => (
                       <li key={i}>{step}</li>
                     ))}
                   </ul>
@@ -619,10 +732,10 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
               <div className="space-y-2.5 text-xs">
                 {(
                   [
-                    ['Subjective (S)', patient.soapOutline.subjective],
-                    ['Objective (O)', patient.soapOutline.objective],
-                    ['Assessment (A)', patient.soapOutline.assessment],
-                    ['Plan (P)', patient.soapOutline.plan],
+                    ['Subjective (S)', clinicalAnalysis.soapOutline.subjective],
+                    ['Objective (O)', clinicalAnalysis.soapOutline.objective],
+                    ['Assessment (A)', clinicalAnalysis.soapOutline.assessment],
+                    ['Plan (P)', clinicalAnalysis.soapOutline.plan],
                   ] as const
                 ).map(([heading, text]) => (
                   <div
@@ -639,17 +752,17 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             {aiTab === 'similar' && (
               <div className="space-y-3 text-xs">
                 <p className="text-slate-400 leading-relaxed">
-                  Anonymized case-embedding matches for clinician reference only (no PII stored in vectors):
+                  Mathematical Cosine Similarity (<code className="text-sky-300">cos θ = A·B / ‖A‖‖B‖</code>) computed dynamically against anonymized case vectors (zero PII):
                 </p>
-                {patient.similarCases.map((c) => (
+                {clinicalAnalysis.similarCases.map((c) => (
                   <div
                     key={c.id}
                     className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-white">{c.id}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 font-mono text-[10px]">
-                        {c.match}% match
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 font-mono text-[10px] shrink-0">
+                        cos={c.cosineScore} ({c.match}%)
                       </span>
                     </div>
                     <p className="text-slate-300">
@@ -658,6 +771,18 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
                     <p className="text-sky-200">
                       <strong>What helped:</strong> {c.whatHelped}
                     </p>
+                    {c.sharedConcepts.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {c.sharedConcepts.map((sc) => (
+                          <span
+                            key={sc}
+                            className="px-1.5 py-0.5 rounded bg-white/5 text-[10px] text-slate-400"
+                          >
+                            {sc}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -667,9 +792,9 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[11px] text-emerald-100/90 leading-relaxed flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
               <span>
-                <strong>Responsible AI:</strong> Nafas is a non-diagnostic therapy-support platform.
-                All AI summaries and similar-case suggestions require therapist review—the AI assists,
-                the therapist always decides.
+                <strong>Human-in-the-Loop Governance:</strong> Nafas is non-diagnostic. All Agentic
+                summaries, SOAP outlines, and Vector RAG matches are decision-support tools—the
+                licensed therapist always decides.
               </span>
             </div>
           </aside>
