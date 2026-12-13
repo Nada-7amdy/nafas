@@ -70,7 +70,7 @@ Patient Check-in (Text/Voice + Baseline Mood 1–10)
 [Agent 1: Safety Guardrail] ──(Crisis Detected)──► AUTONOMOUS INTERRUPT + Helpline + Doctor Red Alert
    │ (Cleared)
    ▼
-[Agent 2: Affective & Episodic Memory] ◄─── Closed-Loop Post-Game Mood Delta (RL Policy Weights)
+[Agent 2: Affective & Episodic Memory] ◄─── Closed-Loop Post-Game Mood Delta (Heuristic Weights)
    │
    ▼
 [Agent 3: Intervention & World Planner] ──► Actuates 1 of 8 Personalized Playable Worlds + 3 Missions
