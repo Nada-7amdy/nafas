@@ -24,7 +24,7 @@ import {
   WorldId,
 } from '../types/game';
 import { soundEngine } from '../utils/soundEngine';
-import { computeWorldEffectiveness } from '../utils/storage';
+import { apiUrl, computeWorldEffectiveness } from '../utils/storage';
 import {
   analyzeStoryClientFallback,
   personalizeWorldClientFallback,
@@ -202,7 +202,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
             ? s.postMoodScore - s.preMoodScore
             : null,
       }));
-      const res = await fetch('/api/analyze-story', {
+      const res = await fetch(apiUrl('/api/analyze-story'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -257,7 +257,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     }
     setPersonalizingWorld(worldId);
     try {
-      const res = await fetch('/api/personalize-world', {
+      const res = await fetch(apiUrl('/api/personalize-world'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

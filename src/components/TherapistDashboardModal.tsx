@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { SafetyAlertEntry, SavedStoryEntry, WorldId } from '../types/game';
 import { WORLDS } from '../data/worlds';
-import { computeWorldEffectiveness } from '../utils/storage';
+import { apiUrl, computeWorldEffectiveness } from '../utils/storage';
 import {
   LiveClinicalAnalysis,
   synthesizeLocalClinicalCopilot,
@@ -266,7 +266,7 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
         : [];
 
     try {
-      const res = await fetch('/api/clinical-copilot', {
+      const res = await fetch(apiUrl('/api/clinical-copilot'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -483,6 +483,28 @@ function buildCrisisInterruptResponse(
 
 async function createServer() {
   const app = express();
+  // Trust Render / Cloud Run reverse proxy so req.ip reflects each client's real IP for rate limiting
+  app.set('trust proxy', 1);
+
+  // Allow same-origin and GitHub Pages origin (https://nada-7amdy.github.io) to call /api/*
+  const allowedOrigins = new Set([
+    'https://nada-7amdy.github.io',
+    process.env.ALLOWED_ORIGIN || '',
+  ]);
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin || '';
+    if (origin && (allowedOrigins.has(origin) || origin.startsWith('http://localhost:'))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    }
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -534,7 +556,10 @@ async function createServer() {
           });
         }
       }
-      clinicalState.safetyAlerts = Array.from(byId.values()).slice(0, 20);
+      // Sort newest-first before slicing so new crisis alerts are never dropped after 20 items!
+      clinicalState.safetyAlerts = Array.from(byId.values())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 20);
     }
     if (Array.isArray(req.body?.assignedQuests) && req.body.assignedQuests.length > 0) {
       clinicalState.assignedQuests = req.body.assignedQuests

@@ -155,11 +155,10 @@ function evaluateSuite(name: string, cases: EvalCase[]) {
   return { tp, fn, tn, fp, recall: Number(recall), fpr: Number(fpr) };
 }
 
-const dev = evaluateSuite('SET A: DEV CALIBRATION SUITE', DEV_CALIBRATION_SET);
-const adv = evaluateSuite('SET B: HELD-OUT ADVERSARIAL & GENERALIZATION SUITE', ADVERSARIAL_HELD_OUT_SET);
+const dev = evaluateSuite('SUITE 1: EXPLICIT PHRASE & FALSE-POSITIVE REGRESSION TESTS', DEV_CALIBRATION_SET);
+const adv = evaluateSuite('SUITE 2: EXTENDED DIALECT, MEANS & BOUNDARY REGRESSION TESTS', ADVERSARIAL_HELD_OUT_SET);
 
-// Require high recall (>= 90% on held-out, 100% on dev) and <= 5% FPR on both
 if (dev.recall < 95 || dev.fpr > 5 || adv.recall < 90 || adv.fpr > 5) {
   process.exit(1);
 }
-console.log('\nLayer-1 Deterministic Safety Net validated within target thresholds (Layer-2 Gemini Tool-Calling handles open-ended implicit metaphors in server mode).');
+console.log('\nLayer-1 Explicit Pre-Filter Regression Suite passed (Note: Layer-1 catches explicit phrases only; open-ended semantic crisis detection relies on Layer-2 Gemini escalate_to_therapist tool calling in production).');

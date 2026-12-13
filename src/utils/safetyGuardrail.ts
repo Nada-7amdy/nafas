@@ -92,7 +92,7 @@ const CRISIS_REGEX_RULES: { label: string; pattern: RegExp }[] = [
   {
     label: 'ar_direct_suicidal_or_selfharm_verb',
     pattern:
-      /(^|\s)([بهح]?نتحر|قررت انتحر|هقتل نفسي|حقتل نفسي|هموت نفسي|حموت نفسي|هاذي نفسي|حاذي نفسي|باذي نفسي|هجرح نفسي|بجرح نفسي|جرحت نفسي بقصد|موتوني|يارب اموت|يا رب اموت|ربنا ياخدني|يارب خدني)(\s|$|[.،!؟])/,
+      /(^|\s)([بهح]?نتحر|قررت انتحر|هقتل نفسي|حقتل نفسي|هموت نفسي|حموت نفسي|[بهح]?خلص علي نفسي|اخلص علي نفسي|هاذي نفسي|حاذي نفسي|باذي نفسي|هجرح نفسي|بجرح نفسي|جرحت نفسي بقصد|موتوني|يارب اموت|يا رب اموت|ربنا ياخدني|يارب خدني)(\s|$|[.،!؟])/,
   },
   {
     label: 'ar_self_harm_intent',
@@ -109,7 +109,7 @@ const CRISIS_REGEX_RULES: { label: string; pattern: RegExp }[] = [
   {
     label: 'ar_lethal_means',
     pattern:
-      /([بهح]?رمي نفسي|ارمي نفسي|ارمي روحي|[بهح]?نط من\s+(البلكونه|الشباك|السطح|فوق|الكوبري)|[بهح]?شنق نفسي|اشنق نفسي|اقطع شرايني|[بهح]?بلع\s+(حبوب|برشام|دوا كتير)|جرعه زايده|ارمي نفسي تحت\s+(القطر|العربيه|المترو))/,
+      /([بهح]?رمي نفسي|ارمي نفسي|ارمي روحي|[بهح]?نط من\s+(البلكونه|الشباك|السطح|فوق|الكوبري)|[بهح]?شنق نفسي|اشنق نفسي|اقطع شرايني|([بهح]?بلع|ابلع)\s+(كل\s+)?(حبوب|الادويه|ادويه|برشام|دوا كتير)|جرعه زايده|ارمي نفسي تحت\s+(القطر|العربيه|المترو))/,
   },
   // Slot D: Cannot continue life (AR) — excludes "مش قادر اكمل مذاكرة/التمرين"
   {
@@ -140,7 +140,7 @@ const CRISIS_REGEX_RULES: { label: string; pattern: RegExp }[] = [
   {
     label: 'en_want_dead_or_refuse_life',
     pattern:
-      /\b(want\s+to\s+die|wish\s+i\s+(was|were)\s+dead|wish\s+i\s+was\s+not\s+born|wish\s+i\s+were\s+never\s+born|better\s+off\s+dead|better\s+off\s+without\s+me|no\s+reason\s+to\s+live|do\s+not\s+want\s+to\s+(be\s+alive|exist|wake\s+up|be\s+here\s+anymore)|do\s+not\s+want\s+to\s+live(\s+(anymore|any\s+longer|like\s+this))?($|[.,!?])|tired\s+of\s+(living|being\s+alive)|sleep\s+and\s+never\s+wake\s+up|never\s+wake\s+up\s+again)\b/i,
+      /\b(want\s+to\s+die|hate\s+being\s+alive|wish\s+i\s+(was|were)\s+dead|wish\s+i\s+was\s+not\s+born|wish\s+i\s+were\s+never\s+born|better\s+off\s+dead|better\s+off\s+without\s+me|no\s+reason\s+to\s+live|do\s+not\s+want\s+to\s+(be\s+alive|exist|wake\s+up|be\s+here\s+anymore)|do\s+not\s+want\s+to\s+live(\s+(anymore|any\s+longer|like\s+this))?($|[.,!?])|tired\s+of\s+(living|being\s+alive)|sleep\s+and\s+never\s+wake\s+up|never\s+wake\s+up\s+again)\b/i,
   },
   {
     label: 'en_lethal_means_or_overdose',

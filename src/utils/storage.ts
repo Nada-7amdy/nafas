@@ -6,6 +6,12 @@ const PREFS_KEY = 'nafas_user_prefs_v1';
 const ALERTS_KEY = 'nafas_safety_alerts_v1';
 const QUESTS_KEY = 'nafas_assigned_quests_v1';
 
+export const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 export function loadSavedStories(): SavedStoryEntry[] {
   try {
     const raw = localStorage.getItem(STORIES_KEY);
@@ -248,7 +254,7 @@ export async function fetchServerClinicalState(): Promise<{
   assignedQuests?: string[];
 }> {
   try {
-    const res = await fetch('/api/clinical-state');
+    const res = await fetch(apiUrl('/api/clinical-state'));
     const ct = res.headers.get('content-type') || '';
     if (!res.ok || !ct.includes('application/json')) return { synced: false };
     const data = await res.json();
@@ -269,7 +275,7 @@ export async function pushServerClinicalState(payload: {
   assignedQuests?: string[];
 }): Promise<void> {
   try {
-    await fetch('/api/clinical-state/sync', {
+    await fetch(apiUrl('/api/clinical-state/sync'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
