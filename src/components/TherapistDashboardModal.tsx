@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { SafetyAlertEntry, SavedStoryEntry, WorldId } from '../types/game';
 import { WORLDS } from '../data/worlds';
-import { apiUrl, computeWorldEffectiveness } from '../utils/storage';
+import { apiUrl, computeWorldEffectiveness, type ServerSyncMode } from '../utils/storage';
 import {
   LiveClinicalAnalysis,
   synthesizeLocalClinicalCopilot,
@@ -31,6 +31,10 @@ interface TherapistDashboardModalProps {
   onSimulateSafetyAlert?: () => void;
   onClose: () => void;
   onAssignQuestToPatient?: (questTitle: string) => void;
+  serverSyncMode?: ServerSyncMode;
+  clinicianAuthError?: boolean;
+  onUnlockClinician?: (token: string) => Promise<boolean>;
+  onLockClinician?: () => void;
 }
 
 interface PatientProfile {
@@ -156,7 +160,23 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
   onSimulateSafetyAlert,
   onClose,
   onAssignQuestToPatient,
+  serverSyncMode = 'offline',
+  clinicianAuthError = false,
+  onUnlockClinician,
+  onLockClinician,
 }) => {
+  const [tokenInput, setTokenInput] = useState<string>('');
+  const [unlocking, setUnlocking] = useState<boolean>(false);
+  const [unlockFailed, setUnlockFailed] = useState<boolean>(false);
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUnlockClinician || !tokenInput.trim()) return;
+    setUnlocking(true);
+    const ok = await onUnlockClinician(tokenInput);
+    setUnlocking(false);
+    setUnlockFailed(!ok);
+    if (ok) setTokenInput('');
+  };
   const sharedLiveStories = useMemo(
     () => savedStories.filter((s) => s.sharedWithTherapist === true),
     [savedStories],
@@ -362,6 +382,52 @@ export const TherapistDashboardModal: React.FC<TherapistDashboardModalProps> = (
             </button>
           </div>
         </div>
+
+        {/* Clinician server access (token typed by the clinician, kept in sessionStorage only) */}
+        {serverSyncMode === 'clinician' && (
+          <div className="px-5 py-2 bg-emerald-500/10 border-b border-emerald-400/25 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+            <span className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-300" />
+              Clinician access verified · shared patient data synced from the secure server
+            </span>
+            {onLockClinician && (
+              <button
+                type="button"
+                onClick={onLockClinician}
+                className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-white font-semibold"
+              >
+                Lock
+              </button>
+            )}
+          </div>
+        )}
+        {serverSyncMode === 'patient' && onUnlockClinician && (
+          <form
+            onSubmit={handleUnlock}
+            className="px-5 py-2 bg-amber-500/10 border-b border-amber-400/25 flex flex-wrap items-center gap-2 text-xs text-amber-100"
+          >
+            <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>Server patient data is locked. Enter the clinician access token to view shared check-ins and alerts:</span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="Clinician token"
+              className="px-2 py-1 rounded-md bg-black/40 border border-white/15 text-white min-w-[180px]"
+            />
+            <button
+              type="submit"
+              disabled={unlocking || !tokenInput.trim()}
+              className="px-2.5 py-1 rounded-md bg-amber-500 text-black font-semibold disabled:opacity-50"
+            >
+              {unlocking ? 'Checking…' : 'Unlock'}
+            </button>
+            {(unlockFailed || clinicianAuthError) && (
+              <span className="text-rose-300">Token rejected or clinician access not configured on the server.</span>
+            )}
+          </form>
+        )}
 
         {/* Live Unresolved Autonomous Safety Alerts */}
         {unresolvedAlerts.map((alert) => (

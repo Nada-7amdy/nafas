@@ -247,38 +247,102 @@ export function saveUserPreferences(prefs: string[]): void {
 
 // Optional cross-device sync when running against the Express backend (server.ts).
 // Silently no-ops when hosted on static GitHub Pages.
+// Clinician token lives only in this tab's sessionStorage (typed by the clinician, never bundled).
+const CLINICIAN_TOKEN_KEY = 'nafas_clinician_token';
+
+export function getClinicianToken(): string {
+  try {
+    return sessionStorage.getItem(CLINICIAN_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setClinicianToken(token: string): void {
+  try {
+    if (token) sessionStorage.setItem(CLINICIAN_TOKEN_KEY, token);
+    else sessionStorage.removeItem(CLINICIAN_TOKEN_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** offline: no backend · patient: backend reachable, no clinician access · clinician: full access */
+export type ServerSyncMode = 'offline' | 'patient' | 'clinician';
+
 export async function fetchServerClinicalState(): Promise<{
   synced: boolean;
+  mode: ServerSyncMode;
+  authRejected?: boolean;
   stories?: SavedStoryEntry[];
   safetyAlerts?: SafetyAlertEntry[];
   assignedQuests?: string[];
 }> {
+  let authRejected = false;
+  const token = getClinicianToken();
   try {
-    const res = await fetch(apiUrl('/api/clinical-state'));
+    if (token) {
+      const res = await fetch(apiUrl('/api/clinical-state'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        return {
+          synced: true,
+          mode: 'clinician',
+          stories: Array.isArray(data.stories) ? data.stories : undefined,
+          safetyAlerts: Array.isArray(data.safetyAlerts) ? data.safetyAlerts : undefined,
+          assignedQuests: Array.isArray(data.assignedQuests) ? data.assignedQuests : undefined,
+        };
+      }
+      if (res.status === 401 || res.status === 503) {
+        authRejected = true;
+        setClinicianToken('');
+      }
+    }
+    const res = await fetch(apiUrl('/api/patient/quests'));
     const ct = res.headers.get('content-type') || '';
-    if (!res.ok || !ct.includes('application/json')) return { synced: false };
+    if (!res.ok || !ct.includes('application/json')) return { synced: false, mode: 'offline', authRejected };
     const data = await res.json();
     return {
       synced: true,
-      stories: Array.isArray(data.stories) ? data.stories : undefined,
-      safetyAlerts: Array.isArray(data.safetyAlerts) ? data.safetyAlerts : undefined,
+      mode: 'patient',
+      authRejected,
       assignedQuests: Array.isArray(data.assignedQuests) ? data.assignedQuests : undefined,
     };
   } catch {
-    return { synced: false };
+    return { synced: false, mode: 'offline', authRejected };
   }
 }
 
-export async function pushServerClinicalState(payload: {
-  stories?: SavedStoryEntry[];
-  safetyAlerts?: SafetyAlertEntry[];
-  assignedQuests?: string[];
-}): Promise<void> {
+export async function pushServerClinicalState(
+  payload: {
+    stories?: SavedStoryEntry[];
+    safetyAlerts?: SafetyAlertEntry[];
+    assignedQuests?: string[];
+  },
+  mode: ServerSyncMode,
+): Promise<void> {
+  if (mode === 'offline') return;
   try {
-    await fetch(apiUrl('/api/clinical-state/sync'), {
+    const token = getClinicianToken();
+    if (mode === 'clinician' && token) {
+      await fetch(apiUrl('/api/clinical-state/sync'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      });
+      return;
+    }
+    // Patient devices are write-only: share opt-in stories and new alerts, nothing else.
+    await fetch(apiUrl('/api/patient/share'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        stories: (payload.stories ?? []).filter((s) => s.sharedWithTherapist === true),
+        safetyAlerts: (payload.safetyAlerts ?? []).filter((a) => !a.resolved),
+      }),
     });
   } catch {
     // Static host (GitHub Pages) — local browser storage remains active

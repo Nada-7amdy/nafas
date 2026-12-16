@@ -51,6 +51,8 @@ import {
   loadWorldProgress,
   pushSafetyAlert,
   pushServerClinicalState,
+  setClinicianToken,
+  type ServerSyncMode,
   recordWorldSession,
   resolveSafetyAlert,
   saveStoryEntry,
@@ -95,32 +97,51 @@ export default function App() {
   const [assignedQuests, setAssignedQuests] = useState<string[]>(() => loadAssignedDoctorQuests());
 
   const unresolvedAlertsCount = safetyAlerts.filter((a) => !a.resolved).length;
-  const [serverSyncActive, setServerSyncActive] = useState<boolean>(false);
+  const [syncMode, setSyncMode] = useState<ServerSyncMode>('offline');
+  const [clinicianAuthError, setClinicianAuthError] = useState<boolean>(false);
 
-  // Pull cross-device clinical state on mount when running against Express server.ts
-  useEffect(() => {
-    let active = true;
-    fetchServerClinicalState().then((remote) => {
-      if (!active || !remote.synced) return;
-      setServerSyncActive(true);
-      if (remote.stories && remote.stories.length > 0) setSavedStories(remote.stories);
-      if (remote.safetyAlerts && remote.safetyAlerts.length > 0) setSafetyAlerts(remote.safetyAlerts);
-      if (remote.assignedQuests && remote.assignedQuests.length > 0) setAssignedQuests(remote.assignedQuests);
-    });
-    return () => {
-      active = false;
-    };
+  // Pull state from the Express backend: full clinical state with a clinician token,
+  // otherwise only the assigned quests (patient devices never read other patients' data).
+  const pullServerState = useCallback(async () => {
+    const remote = await fetchServerClinicalState();
+    setSyncMode(remote.mode);
+    setClinicianAuthError(Boolean(remote.authRejected));
+    if (!remote.synced) return remote.mode;
+    if (remote.stories && remote.stories.length > 0) setSavedStories(remote.stories);
+    if (remote.safetyAlerts && remote.safetyAlerts.length > 0) setSafetyAlerts(remote.safetyAlerts);
+    if (remote.assignedQuests && remote.assignedQuests.length > 0) setAssignedQuests(remote.assignedQuests);
+    return remote.mode;
   }, []);
 
-  // Push clinical state updates across devices whenever Express server is reachable
   useEffect(() => {
-    if (!serverSyncActive) return;
-    void pushServerClinicalState({
-      stories: savedStories,
-      safetyAlerts,
-      assignedQuests,
-    });
-  }, [assignedQuests, safetyAlerts, savedStories, serverSyncActive]);
+    void pullServerState();
+  }, [pullServerState]);
+
+  const unlockClinicianAccess = useCallback(
+    async (token: string) => {
+      setClinicianToken(token.trim());
+      return (await pullServerState()) === 'clinician';
+    },
+    [pullServerState],
+  );
+
+  const lockClinicianAccess = useCallback(() => {
+    setClinicianToken('');
+    void pullServerState();
+  }, [pullServerState]);
+
+  // Push updates whenever the backend is reachable (patient = write-only share, clinician = full sync)
+  useEffect(() => {
+    if (syncMode === 'offline') return;
+    void pushServerClinicalState(
+      {
+        stories: savedStories,
+        safetyAlerts,
+        assignedQuests,
+      },
+      syncMode,
+    );
+  }, [assignedQuests, safetyAlerts, savedStories, syncMode]);
 
   const launchWorld = useCallback(
     (
@@ -941,6 +962,10 @@ export default function App() {
           onAssignQuestToPatient={(questTitle) =>
             setAssignedQuests(addAssignedDoctorQuest(questTitle))
           }
+          serverSyncMode={syncMode}
+          clinicianAuthError={clinicianAuthError}
+          onUnlockClinician={unlockClinicianAccess}
+          onLockClinician={lockClinicianAccess}
           onClose={() => setView('TITLE')}
         />
       )}
