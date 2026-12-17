@@ -735,7 +735,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                               {step.latencyMs}ms
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-amber-300 truncate">
+                          <div className="font-mono text-[10px] text-amber-300 break-all">
                             {step.toolCalled}
                           </div>
                           <p className="text-[11px] text-slate-300 leading-relaxed">

@@ -743,7 +743,7 @@ ${safeDelimitedStory}
       const toolOutputs: Record<string, unknown> = {};
       const tToolsExec = performance.now();
       for (const fc of fCalls) {
-        invokedToolNames.push(`${fc.name}()`);
+        invokedToolNames.push(`${fc.name}(${fc.args ? JSON.stringify(fc.args).slice(0, 60) : ''})`);
         if (fc.name === 'get_mood_history') {
           const lim = Math.min(
             5,
@@ -849,10 +849,10 @@ Instructions:
             agentId: 'safety_guardrail',
             agentName: '2-Layer Safety Guardrail Agent',
             role: 'Normalized AR/EN + Gemini Tool Triage',
-            toolCalled: 'evaluateSafetyGuardrail() + escalate_to_therapist [standby]',
+            toolCalled: 'evaluateSafetyGuardrail() + escalate_to_therapist [not invoked]',
             status: 'passed',
-            decisionSummary: 'Cleared Layer-1 normalized AR/EN rules & Layer-2 Gemini crisis check.',
-            latencyMs: lexicalMs,
+            decisionSummary: `Layer 1: no explicit phrase (${lexicalMs}ms). Layer 2 (Gemini): escalate_to_therapist not called; planner riskLevel="${String(parsed.riskLevel || 'safe')}".`,
+            latencyMs: Number((lexicalMs + call1Ms).toFixed(1)),
           },
           {
             agentId: 'affective_memory',
