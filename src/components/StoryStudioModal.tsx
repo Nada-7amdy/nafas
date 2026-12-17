@@ -695,6 +695,22 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           {result && (
             <div className="pt-4 border-t border-white/10 space-y-6">
               {/* Live 4-Agent Execution Trace Card */}
+              {result.safetyDegraded && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-1.5"
+                >
+                  <div className="font-semibold inline-flex items-center gap-1.5">
+                    <PhoneCall className="w-3.5 h-3.5 text-amber-300" />
+                    Full safety check unavailable right now · فحص الأمان الكامل مش متاح دلوقتي
+                  </div>
+                  <p className="text-slate-200">
+                    We could only run a basic check. If you are thinking about hurting yourself, please reach a person now. لو بتفكر تأذي نفسك، كلّم حد دلوقتي:{' '}
+                    <strong className="text-amber-300 font-mono">16328</strong> ·{' '}
+                    <strong className="text-amber-300 font-mono">02-20816831</strong>
+                  </p>
+                </div>
+              )}
               {result.agentTrace && result.agentTrace.length > 0 && (
                 <div className="rounded-2xl border border-sky-400/25 bg-[#09101e] p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -806,22 +822,6 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                 </div>
               ) : (
                 <>
-                  {result.safetyDegraded && (
-                    <div
-                      role="alert"
-                      className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-1.5"
-                    >
-                      <div className="font-semibold inline-flex items-center gap-1.5">
-                        <PhoneCall className="w-3.5 h-3.5 text-amber-300" />
-                        Full safety check unavailable right now · فحص الأمان الكامل مش متاح دلوقتي
-                      </div>
-                      <p className="text-slate-200">
-                        We could only run a basic check. If you are thinking about hurting yourself, please reach a person now. لو بتفكر تأذي نفسك، كلّم حد دلوقتي:{' '}
-                        <strong className="text-amber-300 font-mono">16328</strong> ·{' '}
-                        <strong className="text-amber-300 font-mono">02-20816831</strong>
-                      </p>
-                    </div>
-                  )}
                   {/* Normal Non-Crisis Flow: Empathetic AI Response + Mood Signals */}
                   <div className="rounded-2xl border border-amber-400/25 bg-[#0e1424] p-6 space-y-4">
                     <p className="text-base md:text-lg font-medium text-white leading-relaxed">
