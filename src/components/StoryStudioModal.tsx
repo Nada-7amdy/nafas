@@ -182,6 +182,36 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
     setResult(analysis);
   };
 
+  // Gemini/backend unreachable: only the explicit-phrase Layer-1 screen can run. Never present that
+  // as a full safety check — flag it so the UI shows hotlines and the trace says Layer 2 did not run.
+  const runDegradedSafetyFallback = async (
+    text: string,
+    preferences: string[],
+    overrideMoodLabel?: string,
+  ): Promise<StoryAnalysisResult> => {
+    const fallback = await analyzeStoryClientFallback(
+      text,
+      preferences,
+      overrideMoodLabel ?? moodOverride,
+      shareWithTherapist,
+    );
+    if (fallback.crisisInterrupted) return fallback;
+    return {
+      ...fallback,
+      safetyDegraded: true,
+      agentTrace: fallback.agentTrace?.map((step) =>
+        step.agentId === 'safety_guardrail'
+          ? {
+              ...step,
+              toolCalled: `${step.toolCalled} · Layer-2 Gemini screen UNAVAILABLE`,
+              decisionSummary:
+                'Layer-2 semantic (Gemini) crisis screen could not run (server unreachable). Only the explicit-phrase Layer-1 check ran; it cannot rule out risk, so helplines are shown.',
+            }
+          : step,
+      ),
+    };
+  };
+
   const runAnalysis = async (overrideMoodLabel?: string, explicitStoryText?: string) => {
     const trimmed = (explicitStoryText ?? story).trim().slice(0, 2000);
     if (trimmed.length < 3) {
@@ -202,39 +232,46 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
             ? s.postMoodScore - s.preMoodScore
             : null,
       }));
-      const res = await fetch(apiUrl('/api/analyze-story'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          story: trimmed,
-          preferences,
-          moodOverride: overrideMoodLabel ?? moodOverride,
-          shareWithTherapist,
-          worldEffectiveness: localEffectiveness,
-          recentHistory: recentSharedOrLocal,
-        }),
+      const payload = JSON.stringify({
+        story: trimmed,
+        preferences,
+        moodOverride: overrideMoodLabel ?? moodOverride,
+        shareWithTherapist,
+        worldEffectiveness: localEffectiveness,
+        recentHistory: recentSharedOrLocal,
       });
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = (await res.json()) as StoryAnalysisResult;
+      // Render free tier can cold-start for ~50s: one timed attempt, then one retry on 5xx/timeout.
+      let data: StoryAnalysisResult | null = null;
+      for (let attempt = 0; attempt < 2 && !data; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), attempt === 0 ? 45_000 : 20_000);
+        try {
+          const res = await fetch(apiUrl('/api/analyze-story'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            signal: controller.signal,
+          });
+          const contentType = res.headers.get('content-type') || '';
+          if (res.ok && contentType.includes('application/json')) {
+            data = (await res.json()) as StoryAnalysisResult;
+          } else if (res.status >= 400 && res.status < 500) {
+            break; // 4xx (rate limit, bad input) — retrying will not help
+          }
+          // 5xx or a non-JSON 200 (Render's "waking up" interstitial) — retry once
+        } catch {
+          // network error or timeout — retry once
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      if (data) {
         handlePipelineOutput(data, trimmed);
       } else {
-        const fallbackResult = await analyzeStoryClientFallback(
-          trimmed,
-          preferences,
-          overrideMoodLabel ?? moodOverride,
-          shareWithTherapist,
-        );
-        handlePipelineOutput(fallbackResult, trimmed);
+        handlePipelineOutput(await runDegradedSafetyFallback(trimmed, preferences, overrideMoodLabel), trimmed);
       }
     } catch {
-      const fallbackResult = await analyzeStoryClientFallback(
-        trimmed,
-        preferences,
-        overrideMoodLabel ?? moodOverride,
-        shareWithTherapist,
-      );
-      handlePipelineOutput(fallbackResult, trimmed);
+      handlePipelineOutput(await runDegradedSafetyFallback(trimmed, preferences, overrideMoodLabel), trimmed);
     } finally {
       setLoading(false);
     }
@@ -658,6 +695,22 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           {result && (
             <div className="pt-4 border-t border-white/10 space-y-6">
               {/* Live 4-Agent Execution Trace Card */}
+              {result.safetyDegraded && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-1.5"
+                >
+                  <div className="font-semibold inline-flex items-center gap-1.5">
+                    <PhoneCall className="w-3.5 h-3.5 text-amber-300" />
+                    Full safety check unavailable right now · فحص الأمان الكامل مش متاح دلوقتي
+                  </div>
+                  <p className="text-slate-200">
+                    We could only run a basic check. If you are thinking about hurting yourself, please reach a person now. لو بتفكر تأذي نفسك، كلّم حد دلوقتي:{' '}
+                    <strong className="text-amber-300 font-mono">16328</strong> ·{' '}
+                    <strong className="text-amber-300 font-mono">02-20816831</strong>
+                  </p>
+                </div>
+              )}
               {result.agentTrace && result.agentTrace.length > 0 && (
                 <div className="rounded-2xl border border-sky-400/25 bg-[#09101e] p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -698,7 +751,7 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
                               {step.latencyMs}ms
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-amber-300 truncate">
+                          <div className="font-mono text-[10px] text-amber-300 break-all">
                             {step.toolCalled}
                           </div>
                           <p className="text-[11px] text-slate-300 leading-relaxed">

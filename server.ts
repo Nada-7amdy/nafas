@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -396,10 +397,84 @@ function sanitizeWorldEffectiveness(
   return clean;
 }
 
-function checkClinicianAuth(req: express.Request): boolean {
-  if (!CLINICAL_API_TOKEN) return true; // Open LAN demo mode when token not configured
+type ClinicianAuthResult = 'ok' | 'unauthorized' | 'not_configured';
+
+// Clinician-only routes. Fail closed in production: without CLINICAL_API_TOKEN the
+// clinical endpoints are disabled instead of silently open to the internet.
+function checkClinicianAuth(req: express.Request): ClinicianAuthResult {
+  if (!CLINICAL_API_TOKEN) return isProd ? 'not_configured' : 'ok'; // open only for local dev
   const header = req.headers.authorization || '';
-  return header === `Bearer ${CLINICAL_API_TOKEN}`;
+  const expected = Buffer.from(`Bearer ${CLINICAL_API_TOKEN}`);
+  const given = Buffer.from(header);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? 'ok' : 'unauthorized';
+}
+
+function rejectClinicianAuth(res: express.Response, result: ClinicianAuthResult) {
+  if (result === 'not_configured') {
+    return res.status(503).json({ code: 'CLINICAL_AUTH_NOT_CONFIGURED', error: 'Clinician access is disabled until CLINICAL_API_TOKEN is set.' });
+  }
+  return res.status(401).json({ code: 'CLINICIAN_TOKEN_REQUIRED', error: 'Clinician Bearer token required.' });
+}
+
+function sanitizeStoryEntry(raw: unknown): ServerStoryEntry | null {
+  const s = (raw && typeof raw === 'object' ? raw : null) as Record<string, unknown> | null;
+  if (!s || s.sharedWithTherapist !== true || typeof s.id !== 'string' || !s.id.trim()) return null;
+  const score = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : undefined);
+  const feedback = s.feedback === 'great' || s.feedback === 'okay' || s.feedback === 'different' ? s.feedback : undefined;
+  return {
+    id: s.id.slice(0, 60),
+    createdAt: typeof s.createdAt === 'string' ? s.createdAt.slice(0, 40) : new Date().toISOString(),
+    storySnippet: typeof s.storySnippet === 'string' ? s.storySnippet.slice(0, 400) : '',
+    moodLabels: Array.isArray(s.moodLabels)
+      ? s.moodLabels.filter((m): m is string => typeof m === 'string').map((m) => m.slice(0, 40)).slice(0, 5)
+      : [],
+    worldId: sanitizeWorldId(String(s.worldId ?? 'garden')),
+    gameTitle: typeof s.gameTitle === 'string' ? s.gameTitle.slice(0, 90) : '',
+    feedback,
+    preMoodScore: score(s.preMoodScore),
+    postMoodScore: score(s.postMoodScore),
+    sharedWithTherapist: true,
+    interventionStrategy: typeof s.interventionStrategy === 'string' ? s.interventionStrategy.slice(0, 120) : undefined,
+  };
+}
+
+// Upsert opt-in shared stories by id (newest first). Never deletes server-side records.
+function mergeSharedStories(incoming: unknown[]): void {
+  const byId = new Map<string, ServerStoryEntry>();
+  for (const existing of clinicalState.stories) byId.set(existing.id, existing);
+  for (const raw of incoming.slice(0, 20)) {
+    const clean = sanitizeStoryEntry(raw);
+    if (clean) byId.set(clean.id, { ...byId.get(clean.id), ...clean });
+  }
+  clinicalState.stories = Array.from(byId.values())
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 20);
+}
+
+// Add new alerts; existing alerts can only move to resolved, and only when the clinician allows it.
+function mergeSafetyAlerts(incoming: unknown[], allowResolve: boolean): void {
+  const byId = new Map<string, ServerSafetyAlert>();
+  for (const existing of clinicalState.safetyAlerts) byId.set(existing.id, existing);
+  for (const raw of incoming.slice(0, 15)) {
+    const inc = (raw && typeof raw === 'object' ? raw : null) as Record<string, unknown> | null;
+    if (!inc || typeof inc.id !== 'string') continue;
+    const prev = byId.get(inc.id);
+    if (prev) {
+      if (allowResolve) byId.set(inc.id, { ...prev, resolved: prev.resolved || Boolean(inc.resolved) });
+    } else {
+      byId.set(inc.id, {
+        id: inc.id.slice(0, 50),
+        createdAt: typeof inc.createdAt === 'string' ? inc.createdAt.slice(0, 40) : new Date().toISOString(),
+        patientName: delimitUntrustedText(String(inc.patientName || 'Patient'), 60),
+        triggerExcerpt: delimitUntrustedText(String(inc.triggerExcerpt || ''), 140),
+        resolved: allowResolve ? Boolean(inc.resolved) : false,
+      });
+    }
+  }
+  // Sort newest-first before slicing so new crisis alerts are never dropped after 20 items!
+  clinicalState.safetyAlerts = Array.from(byId.values())
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 20);
 }
 
 function validatePersonalizedExperience(raw: unknown) {
@@ -516,51 +591,19 @@ async function createServer() {
     });
   });
 
+  // CLINICIAN: full read of opt-in shared stories, alerts and quests (Bearer token required).
   app.get('/api/clinical-state', (req, res) => {
-    if (!checkClinicianAuth(req)) {
-      return res.status(401).json({ error: 'Clinician Bearer token required.' });
-    }
+    const auth = checkClinicianAuth(req);
+    if (auth !== 'ok') return rejectClinicianAuth(res, auth);
     res.json({ ...clinicalState, authProtected: Boolean(CLINICAL_API_TOKEN) });
   });
 
+  // CLINICIAN: resolve alerts, assign quests, merge stories (Bearer token required).
   app.post('/api/clinical-state/sync', (req, res) => {
-    if (!checkClinicianAuth(req)) {
-      return res.status(401).json({ error: 'Clinician Bearer token required.' });
-    }
-    if (Array.isArray(req.body?.stories)) {
-      // Persist ONLY opt-in shared stories on the clinician server!
-      clinicalState.stories = req.body.stories
-        .filter((s: ServerStoryEntry) => s && s.sharedWithTherapist === true)
-        .slice(0, 20);
-    }
-    if (Array.isArray(req.body?.safetyAlerts)) {
-      // Monotonic alert integrity: sync can add new alerts or mark existing ones resolved,
-      // NEVER wipe or delete recorded crisis alerts!
-      const incoming: ServerSafetyAlert[] = req.body.safetyAlerts.slice(0, 15);
-      const byId = new Map<string, ServerSafetyAlert>();
-      for (const existing of clinicalState.safetyAlerts) {
-        byId.set(existing.id, existing);
-      }
-      for (const inc of incoming) {
-        if (!inc || typeof inc.id !== 'string') continue;
-        const prev = byId.get(inc.id);
-        if (prev) {
-          byId.set(inc.id, { ...prev, resolved: prev.resolved || Boolean(inc.resolved) });
-        } else {
-          byId.set(inc.id, {
-            id: inc.id.slice(0, 50),
-            createdAt: typeof inc.createdAt === 'string' ? inc.createdAt.slice(0, 40) : new Date().toISOString(),
-            patientName: delimitUntrustedText(String(inc.patientName || 'Patient'), 60),
-            triggerExcerpt: delimitUntrustedText(String(inc.triggerExcerpt || ''), 140),
-            resolved: Boolean(inc.resolved),
-          });
-        }
-      }
-      // Sort newest-first before slicing so new crisis alerts are never dropped after 20 items!
-      clinicalState.safetyAlerts = Array.from(byId.values())
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, 20);
-    }
+    const auth = checkClinicianAuth(req);
+    if (auth !== 'ok') return rejectClinicianAuth(res, auth);
+    if (Array.isArray(req.body?.stories)) mergeSharedStories(req.body.stories);
+    if (Array.isArray(req.body?.safetyAlerts)) mergeSafetyAlerts(req.body.safetyAlerts, true);
     if (Array.isArray(req.body?.assignedQuests) && req.body.assignedQuests.length > 0) {
       clinicalState.assignedQuests = req.body.assignedQuests
         .filter((q: unknown): q is string => typeof q === 'string')
@@ -569,6 +612,22 @@ async function createServer() {
     }
     persistServerState();
     res.json({ ok: true, state: clinicalState });
+  });
+
+  // PATIENT: write-only share of opt-in stories + new alerts. Cannot read, delete or resolve anything.
+  app.post('/api/patient/share', (req, res) => {
+    if (!checkRateLimit(`share:${req.ip || 'local'}`, 20)) {
+      return res.status(429).json({ error: 'Rate limit reached. Please wait a moment.' });
+    }
+    if (Array.isArray(req.body?.stories)) mergeSharedStories(req.body.stories);
+    if (Array.isArray(req.body?.safetyAlerts)) mergeSafetyAlerts(req.body.safetyAlerts, false);
+    persistServerState();
+    res.json({ ok: true });
+  });
+
+  // PATIENT: quests the clinician assigned (no patient data).
+  app.get('/api/patient/quests', (_req, res) => {
+    res.json({ assignedQuests: clinicalState.assignedQuests });
   });
 
   app.post('/api/analyze-story', async (req, res) => {
@@ -684,7 +743,7 @@ ${safeDelimitedStory}
       const toolOutputs: Record<string, unknown> = {};
       const tToolsExec = performance.now();
       for (const fc of fCalls) {
-        invokedToolNames.push(`${fc.name}()`);
+        invokedToolNames.push(`${fc.name}(${fc.args ? JSON.stringify(fc.args).slice(0, 60) : ''})`);
         if (fc.name === 'get_mood_history') {
           const lim = Math.min(
             5,
@@ -693,7 +752,7 @@ ${safeDelimitedStory}
           toolOutputs.moodHistory =
             clientHistory.length > 0
               ? clientHistory.slice(0, lim)
-              : clinicalState.stories.slice(0, lim);
+              : []; // never feed other patients' stories into this session
         } else if (fc.name === 'get_world_effectiveness') {
           toolOutputs.worldEffectiveness = clientEffectiveness;
         }
@@ -790,10 +849,10 @@ Instructions:
             agentId: 'safety_guardrail',
             agentName: '2-Layer Safety Guardrail Agent',
             role: 'Normalized AR/EN + Gemini Tool Triage',
-            toolCalled: 'evaluateSafetyGuardrail() + escalate_to_therapist [standby]',
+            toolCalled: 'evaluateSafetyGuardrail() + escalate_to_therapist [not invoked]',
             status: 'passed',
-            decisionSummary: 'Cleared Layer-1 normalized AR/EN rules & Layer-2 Gemini crisis check.',
-            latencyMs: lexicalMs,
+            decisionSummary: `Layer 1: no explicit phrase (${lexicalMs}ms). Layer 2 (Gemini): escalate_to_therapist not called; planner riskLevel="${String(parsed.riskLevel || 'safe')}".`,
+            latencyMs: Number((lexicalMs + call1Ms).toFixed(1)),
           },
           {
             agentId: 'affective_memory',

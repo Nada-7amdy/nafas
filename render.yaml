@@ -17,3 +17,5 @@ services:
         value: gemini-embedding-2
       - key: GEMINI_API_KEY
         sync: false
+      - key: CLINICAL_API_TOKEN
+        sync: false

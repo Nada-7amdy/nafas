@@ -64,6 +64,8 @@ export interface StoryAnalysisResult {
   interventionStrategy?: string;
   memoryInsight?: string;
   agentTrace?: AgentTraceStep[];
+  /** true when the Gemini (Layer-2) safety screen could not run and only the explicit-phrase Layer-1 ran */
+  safetyDegraded?: boolean;
 }
 
 export interface WorldConfig {
