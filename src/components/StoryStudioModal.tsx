@@ -255,9 +255,10 @@ export const StoryStudioModal: React.FC<StoryStudioModalProps> = ({
           const contentType = res.headers.get('content-type') || '';
           if (res.ok && contentType.includes('application/json')) {
             data = (await res.json()) as StoryAnalysisResult;
-          } else if (res.status < 500) {
+          } else if (res.status >= 400 && res.status < 500) {
             break; // 4xx (rate limit, bad input) — retrying will not help
           }
+          // 5xx or a non-JSON 200 (Render's "waking up" interstitial) — retry once
         } catch {
           // network error or timeout — retry once
         } finally {
